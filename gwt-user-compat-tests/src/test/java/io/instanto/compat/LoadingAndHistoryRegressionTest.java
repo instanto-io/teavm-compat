@@ -11,6 +11,7 @@ import org.teavm.jso.*;
 import org.teavm.junit.*;
 
 @RunWith(TeaVMTestRunner.class)
+@AsyncEnabled
 @SkipJVM
 public class LoadingAndHistoryRegressionTest {
   @Test

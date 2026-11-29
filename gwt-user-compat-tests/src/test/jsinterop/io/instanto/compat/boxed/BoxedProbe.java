@@ -10,6 +10,14 @@ import jsinterop.annotations.JsType;
  */
 @JsType(isNative = true, namespace = JsPackage.GLOBAL, name = "BoxedProbe")
 public class BoxedProbe {
+  public Double opacity;
+
+  public Boolean shown;
+
+  public BoxedProbe() {}
+
+  public BoxedProbe(double radius, Number color, Object any, Float[] values) {}
+
   public native void take(Double value);
 
   public native void takeNumber(Number value);

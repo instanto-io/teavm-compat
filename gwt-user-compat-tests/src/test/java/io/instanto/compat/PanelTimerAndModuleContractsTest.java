@@ -15,6 +15,7 @@ import org.teavm.junit.*;
 
 /** Browser contracts exposed as missing paths by original-bytecode coverage. */
 @RunWith(TeaVMTestRunner.class)
+@AsyncEnabled
 @SkipJVM
 public class PanelTimerAndModuleContractsTest {
   @Test

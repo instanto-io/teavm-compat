@@ -2,18 +2,17 @@ package io.instanto.compat;
 
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
-import com.github.javaparser.ast.body.ConstructorDeclaration;
-import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * Boxed numbers and booleans in native JsInterop declarations.
  *
  * <p>GWT passes a {@code Double}, {@code Number} or {@code Boolean} to JavaScript as a plain number
- * or boolean. TeaVM passes the Java object itself, so a native member declared with one of these
- * types needs a conversion at the native boundary.
+ * or boolean. Stock TeaVM passes the Java object itself, so native methods convert at a bridge.
+ * Native fields and constructors have no bridge, because TeaVM rewrites them where the caller
+ * compiles. instanto-teavm-jso-patch, which instanto-teavm-pom applies to every build, converts
+ * them there.
  */
 final class BoxedValues {
   private static final Map<String, String> RESULTS =
@@ -123,66 +122,6 @@ final class BoxedValues {
   }
 
   /**
-   * A native field is read and written where the caller compiles, so there is no boundary to
-   * convert at. Changing its Java type would change what callers may assign. Reject it by name.
-   */
-  static void rejectField(
-      ClassOrInterfaceDeclaration owner, FieldDeclaration field, Map<String, String> imported) {
-    for (var variable : field.getVariables()) {
-      String type = variable.getTypeAsString();
-      String kind = elementKind(type, imported);
-      if (kind == null) continue;
-      throw new IllegalArgumentException(
-          "Native field "
-              + name(owner)
-              + "."
-              + variable.getNameAsString()
-              + " is declared "
-              + type
-              + ". TeaVM would hand JavaScript "
-              + handed(kind, type)
-              + ". Declare it "
-              + primitive(kind, type)
-              + ", or replace it with @JsProperty accessor methods, which are converted.");
-    }
-  }
-
-  /**
-   * TeaVM turns {@code new NativeType(...)} into a JavaScript {@code new} where the caller
-   * compiles, passing each argument by its declared type, and never runs the constructor body. So
-   * there is nowhere to convert a boxed argument. Reject it by name.
-   */
-  static void rejectConstructor(
-      ClassOrInterfaceDeclaration owner,
-      ConstructorDeclaration constructor,
-      Map<String, String> imported) {
-    for (var parameter : constructor.getParameters()) {
-      String type = typeOf(parameter);
-      String kind = elementKind(type, imported);
-      if (kind == null) continue;
-      throw new IllegalArgumentException(
-          "Native constructor "
-              + name(owner)
-              + "("
-              + constructor.getParameters().stream()
-                  .map(BoxedValues::typeOf)
-                  .collect(Collectors.joining(", "))
-              + ") declares parameter "
-              + parameter.getNameAsString()
-              + " as "
-              + type
-              + ". TeaVM passes constructor arguments by their declared type, so JavaScript would"
-              + " receive "
-              + handed(kind, type)
-              + ". Declare it "
-              + primitive(kind, type)
-              + (dimensions(type) == 0
-                  ? ", and add an overload without it where null was meant."
-                  : "."));
-    }
-  }
-
-  /**
    * Methods convert boxes and one-dimensional arrays of boxes. Deeper arrays are rejected by name
    * rather than passed as nested arrays of Java objects.
    */
@@ -210,13 +149,6 @@ final class BoxedValues {
 
   private static String name(ClassOrInterfaceDeclaration owner) {
     return owner.getFullyQualifiedName().orElse(owner.getNameAsString());
-  }
-
-  private static String handed(String kind, String type) {
-    String value = kind.equals("Boolean") ? "boolean" : "number";
-    return dimensions(type) == 0
-        ? "a Java object instead of a " + value
-        : "an array of Java objects instead of " + value + "s";
   }
 
   private static String primitive(String kind, String type) {

@@ -123,19 +123,6 @@ public class BoxedValuesTest {
   }
 
   @Test
-  public void boxedNativeFieldsAreRejectedByName() {
-    var failure =
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> adapt(NATIVE + " public Number size; public double opacity; }"));
-    assertTrue(failure.getMessage(), failure.getMessage().contains("demo.Probe.size"));
-    assertTrue(failure.getMessage(), failure.getMessage().contains("Declare it double"));
-    var flag =
-        assertThrows(IllegalArgumentException.class, () -> adapt(NATIVE + " public Boolean on; }"));
-    assertTrue(flag.getMessage(), flag.getMessage().contains("Declare it boolean"));
-  }
-
-  @Test
   public void boxedArraysAndVarargsCrossAsArraysOfPrimitives() {
     String result =
         adapt(
@@ -171,36 +158,34 @@ public class BoxedValuesTest {
   }
 
   @Test
-  public void boxedConstructorParametersAreRejectedByName() {
-    var failure =
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> adapt(NATIVE + " public Probe(double radius, Number color2) {} }"));
-    String message = failure.getMessage();
-    assertTrue(message, message.contains("demo.Probe(double, Number)"));
-    assertTrue(message, message.contains("parameter color2 as Number"));
-    assertTrue(message, message.contains("Declare it double"));
-    var array =
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> adapt(NATIVE + " public Probe(Float[] positions, int size) {} }"));
-    assertTrue(array.getMessage(), array.getMessage().contains("parameter positions as Float[]"));
-    assertTrue(array.getMessage(), array.getMessage().contains("array of Java objects"));
-    assertTrue(array.getMessage(), array.getMessage().contains("Declare it float[]"));
-    var varargs =
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> adapt(NATIVE + " public Probe(Boolean... flags) {} }"));
-    assertTrue(varargs.getMessage(), varargs.getMessage().contains("Declare it boolean[]"));
+  public void boxedFieldsAndConstructorsAreLeftForTeaVM() {
+    // TeaVM rewrites field access and construction where the caller compiles, so there is no
+    // bridge to add. instanto-teavm-jso-patch converts them there.
+    String result =
+        adapt(
+            NATIVE
+                + " public Number size; public Float[] values; public Boolean on;"
+                + " public Probe(double radius, Number color2) {}"
+                + " public Probe(Float[] positions, Boolean... flags) {} }");
+    assertTrue(result, bridges(result).isEmpty());
+    var unit = StaticJavaParser.parse(result);
+    assertEquals(
+        List.of("Number", "Float[]", "Boolean"),
+        unit.findAll(FieldDeclaration.class).stream()
+            .map(f -> f.getVariable(0).getTypeAsString())
+            .toList());
+    assertEquals(
+        List.of("double, Number", "Float[], Boolean"),
+        unit.findAll(ConstructorDeclaration.class).stream()
+            .map(
+                c ->
+                    String.join(
+                        ", ", c.getParameters().stream().map(p -> p.getTypeAsString()).toList()))
+            .toList());
   }
 
   @Test
-  public void boxedArrayFieldsAndNestedArraysAreRejectedByName() {
-    var field =
-        assertThrows(
-            IllegalArgumentException.class, () -> adapt(NATIVE + " public Float[] values; }"));
-    assertTrue(field.getMessage(), field.getMessage().contains("demo.Probe.values"));
-    assertTrue(field.getMessage(), field.getMessage().contains("Declare it float[]"));
+  public void nestedArraysOfBoxesAreRejectedByName() {
     var nested =
         assertThrows(
             IllegalArgumentException.class,

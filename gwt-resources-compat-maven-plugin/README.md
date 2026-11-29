@@ -209,26 +209,21 @@ public interface PointsMaterialParameters {
   either. A library type with the same simple name as a box, such as its own `Number`, is
   left alone too.
 
-Native fields cannot be converted this way. A field is read and written in the code that
-uses it, not in the adapted declaration, so there is no place to put the conversion, and
-changing the field's Java type would change what callers may assign to it. The adapter
-therefore fails on a boxed native field and names it, for example
-`Native field demo.PointsMaterialParameters.size is declared Number`. Declare such a field
-`double` or `boolean` (or `float[]`, `boolean[]` and so on for an array), or replace it
-with `@JsProperty` accessor methods. Fields marked `@JsOverlay` are Java-only and are not
-affected.
+Native fields and constructors are left as they are. TeaVM reads and writes a native
+field, and turns `new PolarGridHelper(...)` into a JavaScript `new`, in the code that uses
+them rather than in the adapted declaration, so there is no place for an adapter bridge.
+TeaVM itself converts them instead: `instanto-teavm-jso-patch`, which `instanto-teavm-pom`
+applies to every build, passes boxed values to JavaScript as primitives wherever they cross,
+including constructor arguments, fields, arrays and values declared `Object`. See
+[instanto-teavm](https://github.com/instanto-io/instanto-teavm/blob/main/docs/implementation.md#boxed-values-at-the-javascript-boundary).
+A build with `-Dinstanto.teavm.stockCompiler` keeps stock TeaVM, where boxed fields and
+constructor arguments reach JavaScript as Java objects; the method bridges above still
+apply there.
 
-Native constructors cannot be converted either. TeaVM turns `new PolarGridHelper(...)`
-straight into a JavaScript `new` in the calling code and passes each argument by its
-declared type; the constructor's own body never runs. So the adapter fails on a native
-constructor with a boxed or boxed-array parameter and names it, for example
-`Native constructor demo.PolarGridHelper(double, double, double, double, Color, Number)
-declares parameter color2 as Number`. Declare the parameter with the matching primitive
-type. Where the boxed parameter allowed `null` to mean "leave it out", add an overload
-without that parameter.
-
-Methods convert one-dimensional arrays only. A native member declared with a deeper array
-of boxes, such as `Double[][]`, is rejected by name in the same way.
+Methods convert one-dimensional arrays only. A native method declared with a deeper array of
+boxes, such as `Double[][]`, is rejected by name, for example `Native method demo.Probe.grid
+declares parameter cells as Double[][]`. Declare it with the matching primitive array, such
+as `double[][]`.
 
 Direct subclasses of GWT `JavaScriptObject` with empty no-argument constructors
 can remain in the canonical sources. The adapter generates TeaVM wrapper

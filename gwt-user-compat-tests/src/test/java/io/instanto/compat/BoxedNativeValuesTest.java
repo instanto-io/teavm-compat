@@ -65,6 +65,18 @@ public class BoxedNativeValuesTest {
   }
 
   @Test
+  public void constructorArgumentsAndFieldsArePrimitives() {
+    BoxedProbe probe = new BoxedProbe(10, 0x888888, 2.5, new Float[] {1.5f, null});
+    assertEquals("number,number,number,object", argumentTypes(probe));
+    probe.opacity = 0.5;
+    probe.shown = true;
+    assertEquals("number", propertyType(probe, "opacity"));
+    assertEquals("boolean", propertyType(probe, "shown"));
+    assertEquals(Double.valueOf(0.5), probe.opacity);
+    assertEquals(Boolean.TRUE, probe.shown);
+  }
+
+  @Test
   public void boxedPropertiesAreStoredAsPrimitives() {
     BoxedProbe probe = new BoxedProbe();
     probe.setSize(0.03);
@@ -83,7 +95,8 @@ public class BoxedNativeValuesTest {
 
   @JSBody(
       script =
-          "globalThis.BoxedProbe = function() {};"
+          "globalThis.BoxedProbe = function() {"
+              + " this.args = Array.prototype.slice.call(arguments); };"
               + "BoxedProbe.typeOf = function(v) { return typeof v; };"
               + "BoxedProbe.prototype.take = function(v) { this.last = v; };"
               + "BoxedProbe.prototype.takeNumber = BoxedProbe.prototype.take;"
@@ -97,6 +110,13 @@ public class BoxedNativeValuesTest {
               + " this.all = Array.prototype.slice.call(arguments); };"
               + "BoxedProbe.prototype.weights = function() { return [0.25, undefined, 2]; };")
   private static native void install();
+
+  @JSBody(
+      params = "probe",
+      script =
+          "return probe.args.map(function(v) {"
+              + " return Array.isArray(v) ? 'object' : typeof v; }).join();")
+  private static native String argumentTypes(BoxedProbe probe);
 
   @JSBody(params = "probe", script = "return typeof probe.last;")
   private static native String lastType(BoxedProbe probe);
