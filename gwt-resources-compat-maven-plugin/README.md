@@ -238,7 +238,7 @@ JsInterop `name` and `namespace` attributes can use string constants from the
 adapted source set, including imported constants and string concatenation.
 `JsPackage.GLOBAL` is recognized directly. Unresolved constant expressions fail
 generation instead of producing a binding to an incorrect JavaScript name.
-The [Charba core port](https://github.com/instanto-io/teavm-charba) exercises this path with upstream sources.
+The [Charba core port](https://github.com/instanto-io/charba-tea) exercises this path with upstream sources.
 
 The adapter also preserves concrete `@JsFunction` values passed through generic
 native void setters, such as `CallbackProxy<Callback>.setCallback(...)`, on
