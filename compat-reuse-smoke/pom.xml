@@ -46,7 +46,7 @@
     <dependency>
       <groupId>io.instanto</groupId>
       <artifactId>gwt-modular-services-compat</artifactId>
-      <version>${project.version}</version>
+      <version>${gwt.modular.services.compat.version}</version>
     </dependency>
     <dependency>
       <groupId>com.microsoft.playwright</groupId>
