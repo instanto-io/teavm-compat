@@ -31,7 +31,7 @@ two build tools in use.
 
 ## Library ports
 
-[teavm-charba](https://github.com/instanto-io/teavm-charba) adapts Charba core and
+[charba-tea](https://github.com/instanto-io/charba-tea) adapts Charba core and
 provides a six-example chart showcase. [Tealeaf](https://github.com/instanto-io/tealeaf)
 maintains the gwty-leaflet Java API with a Leaflet 1.9.4 map demo. Each has its own
 build, coordinates, tested-coverage notes and resource-ownership guide.
