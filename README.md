@@ -29,6 +29,23 @@ including DOM, SVG, storage, IndexedDB, WebGL and media APIs. The
 [resource plugin guide](gwt-resources-compat-maven-plugin/README.md) show the
 two build tools in use.
 
+## Versions
+
+The port artifacts track the upstream API they implement, with a fourth
+component for the compatibility revision:
+
+| Artifact | Upstream | Version |
+| --- | --- | --- |
+| `jsinterop-base-compat` | JsInterop base 1.0.1 | `1.0.1.1` |
+| `elemental2-compat` | Elemental2 1.2.3 | `1.2.3.1` |
+| `gwt-user-compat` | GWT 2.13.1 | `2.13.1.1` |
+| `gwt-modular-services-compat` | GWT modular services 2.13.1 | `2.13.1.1` |
+
+Development builds append `-SNAPSHOT`. The build tools and the
+`teavm-compat-bom` use the compatibility release train (`0.1.x`). Import the BOM
+to align the set; pin individual compat artifacts only when you need a
+different upstream baseline.
+
 ## Library ports
 
 [charba-tea](https://github.com/instanto-io/charba-tea) adapts Charba core and

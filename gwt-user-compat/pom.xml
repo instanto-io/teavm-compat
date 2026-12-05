@@ -6,6 +6,7 @@
     <version>0.1.0-SNAPSHOT</version>
   </parent>
   <artifactId>gwt-user-compat</artifactId>
+  <version>2.13.1.1-SNAPSHOT</version>
   <name>TeaVM GWT Compatibility Runtime</name>
   <packaging>jar</packaging>
   <description>Minimal GWT client API subset backed by TeaVM DOM APIs, so the widget sources compile unchanged on both backends.</description>
@@ -15,7 +16,7 @@
     <dependency><groupId>io.instanto</groupId><artifactId>instanto-teavm-classlib</artifactId></dependency>
     <!-- JavaScriptObject is a NativeHandle, so jsinterop-base's Js.asAny passes the wrapped
          value to JavaScript as GWT does. -->
-    <dependency><groupId>io.instanto</groupId><artifactId>jsinterop-base-compat</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>io.instanto</groupId><artifactId>jsinterop-base-compat</artifactId><version>${jsinterop.base.compat.version}</version></dependency>
     <dependency>
       <groupId>org.teavm</groupId>
       <artifactId>teavm-jso</artifactId>

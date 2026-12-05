@@ -18,7 +18,8 @@
     <instanto.terser.executable>npx</instanto.terser.executable>
     <instanto.terser.skip>false</instanto.terser.skip>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <compat.version>0.1.0-SNAPSHOT</compat.version>
+    <compat.version>2.13.1.1-SNAPSHOT</compat.version>
+    <tools.version>0.1.0-SNAPSHOT</tools.version>
   </properties>
   <dependencies>
     <dependency>
@@ -35,7 +36,7 @@
         <configuration>
           <release>17</release><proc>full</proc>
           <annotationProcessorPaths><path>
-            <groupId>io.instanto</groupId><artifactId>gwt-uibinder-processor</artifactId><version>${compat.version}</version>
+            <groupId>io.instanto</groupId><artifactId>gwt-uibinder-processor</artifactId><version>${tools.version}</version>
           </path></annotationProcessorPaths>
         </configuration>
       </plugin>

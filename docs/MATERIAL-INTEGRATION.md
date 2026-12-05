@@ -1,8 +1,9 @@
 # Material compatibility integration
 
 This change integrates the Material port's runtime and generator work into the
-Instanto compatibility repository. Consumers use normal `0.1.0-SNAPSHOT`
-coordinates rather than private `material-SNAPSHOT` builds.
+Instanto compatibility repository. Consumers use the versioned compatibility
+artifacts, such as `gwt-user-compat:2.13.1.1-SNAPSHOT`, rather than private
+`material-SNAPSHOT` builds.
 
 - `gwt-user-compat` gains Material's DOM, event, form, resource-loading, browser
   service and native-handle behaviour. Image load/error handlers and panel lifecycle

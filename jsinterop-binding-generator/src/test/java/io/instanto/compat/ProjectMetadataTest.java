@@ -8,20 +8,61 @@ import org.junit.Test;
 
 public class ProjectMetadataTest {
   @Test
-  public void elemental2VersionNamesItsUpstreamInput() throws Exception {
+  public void portVersionsNameTheirUpstreamInput() throws Exception {
     var builder = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder();
     var xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
     var parent = builder.parse(Path.of("../pom.xml").toFile());
-    var library = builder.parse(Path.of("../elemental2-compat/pom.xml").toFile());
     var bom = builder.parse(Path.of("../teavm-compat-bom/pom.xml").toFile());
-    String upstream = xpath.evaluate("/project/properties/elemental2.version", parent);
+    assertPortVersion(
+        builder,
+        xpath,
+        parent,
+        bom,
+        "jsinterop-base-compat",
+        "jsinterop.base.version",
+        "jsinterop.base.compat.version");
+    assertPortVersion(
+        builder,
+        xpath,
+        parent,
+        bom,
+        "elemental2-compat",
+        "elemental2.version",
+        "elemental2.compat.version");
+    assertPortVersion(
+        builder, xpath, parent, bom, "gwt-user-compat", "gwt.version", "gwt.user.compat.version");
+    assertPortVersion(
+        builder,
+        xpath,
+        parent,
+        bom,
+        "gwt-modular-services-compat",
+        "gwt.version",
+        "gwt.modular.services.compat.version");
+  }
+
+  private static void assertPortVersion(
+      javax.xml.parsers.DocumentBuilder builder,
+      javax.xml.xpath.XPath xpath,
+      org.w3c.dom.Document parent,
+      org.w3c.dom.Document bom,
+      String artifactId,
+      String upstreamProperty,
+      String compatProperty)
+      throws Exception {
+    var library = builder.parse(Path.of("..", artifactId, "pom.xml").toFile());
+    String upstream = xpath.evaluate("/project/properties/" + upstreamProperty, parent);
     String version = xpath.evaluate("/project/version", library);
-    assertEquals(upstream, version.replaceFirst("-SNAPSHOT$", ""));
-    assertEquals(version, xpath.evaluate("/project/properties/elemental2.compat.version", parent));
+    String base = version.replaceFirst("-SNAPSHOT$", "");
+    assertTrue(version, base.matches(java.util.regex.Pattern.quote(upstream) + "\\.\\d+"));
+    assertEquals(version, xpath.evaluate("/project/properties/" + compatProperty, parent));
+    assertEquals(version, xpath.evaluate("/project/properties/" + compatProperty, bom));
     assertEquals(
-        version,
+        "${" + compatProperty + "}",
         xpath.evaluate(
-            "/project/dependencyManagement/dependencies/dependency[artifactId='elemental2-compat']/version",
+            "/project/dependencyManagement/dependencies/dependency[artifactId='"
+                + artifactId
+                + "']/version",
             bom));
   }
 

@@ -47,16 +47,19 @@ database.
 
 ## Versions
 
-The compatibility artifact uses exactly the upstream version it targets:
-Elemental2 1.2.3 is adapted as `io.instanto:elemental2-compat:1.2.3`. During
-development its version is `1.2.3-SNAPSHOT`. There is no TeaVM revision suffix.
-The separate group ID and artifact name identify the adaptation.
+The compatibility artifact follows the upstream version and adds a fourth
+component for the compatibility revision. Elemental2 1.2.3 is adapted as
+`io.instanto:elemental2-compat:1.2.3.1`; `1.2.3` identifies the upstream API and
+`.1` is the compatibility revision. During development the version carries a
+`-SNAPSHOT` qualifier. The separate group ID and artifact name identify the
+adaptation.
 
-The parent, BOM and shared tools have their own versions. The BOM selects the
-Elemental2 adaptation version explicitly. Other dependencies must not assume
-that their version is the same as the Elemental2 version.
+The parent, BOM and shared tools have their own versions. The BOM selects each
+adaptation version explicitly. Other dependencies must not assume that their
+version is the same as the Elemental2 version.
 
 Before release, remove `-SNAPSHOT` from the library version and its references.
-Advance the Elemental2 version only when changing the upstream compatibility
-target. Released artifacts are immutable; development changes are tested in
-snapshots before that release is published.
+Advance the upstream part only when changing the compatibility target, and the
+fourth component when shipping a compatibility fix. Released artifacts are
+immutable; development changes are tested in snapshots before that release is
+published.
