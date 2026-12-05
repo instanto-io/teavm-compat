@@ -64,9 +64,7 @@ The primary goal is source compatibility: application and library source keeps
 its existing imports while the build selects a TeaVM implementation.
 
 Coverage is driven by real TeaVM consumers and is intentionally incremental. A
-class or method not present in a compatibility JAR is currently unsupported; it
-is not an intentional statement that the upstream API should behave
-differently.
+class or method not present in a compatibility JAR is currently unsupported.
 
 The project includes browser contracts for the behavior it supports. Those
 contracts compile with TeaVM and run in a browser, covering both API shape and
