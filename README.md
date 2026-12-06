@@ -36,7 +36,7 @@ component for the compatibility revision:
 
 | Artifact | Upstream | Version |
 | --- | --- | --- |
-| `jsinterop-base-compat` | JsInterop base 1.0.1 | `1.0.1.1` |
+| `jsinterop-base-compat` | JsInterop base 1.2.0 | `1.2.0.1` |
 | `elemental2-compat` | Elemental2 1.2.3 | `1.2.3.1` |
 | `gwt-user-compat` | GWT 2.13.1 | `2.13.1.1` |
 | `gwt-modular-services-compat` | GWT modular services 2.13.1 | `2.13.1.1` |
