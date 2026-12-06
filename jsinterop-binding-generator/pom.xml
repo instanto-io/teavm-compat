@@ -58,6 +58,11 @@
       <artifactId>elemental2-media</artifactId>
       <scope>provided</scope>
     </dependency>
+    <dependency>
+      <groupId>com.google.elemental2</groupId>
+      <artifactId>elemental2-webassembly</artifactId>
+      <scope>provided</scope>
+    </dependency>
   </dependencies>
   <build>
     <resources>
@@ -110,6 +115,7 @@
                 <argument>${com.google.elemental2:elemental2-indexeddb:jar}</argument>
                 <argument>${com.google.elemental2:elemental2-webgl:jar}</argument>
                 <argument>${com.google.elemental2:elemental2-media:jar}</argument>
+                <argument>${com.google.elemental2:elemental2-webassembly:jar}</argument>
               </arguments>
             </configuration>
             <id>elemental2-bindings</id>

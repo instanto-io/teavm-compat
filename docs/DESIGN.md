@@ -13,8 +13,8 @@ GWT client modules contain maintained TeaVM implementations rather than copies o
 upstream binaries. Existing contract Java packages and module names remain compatible
 with native GWT reference test consumers.
 
-All eight Elemental2 1.2.3 Maven modules are generated, including IndexedDB,
-WebGL and media. The adapter's version matches its upstream target; the BOM
+All nine Elemental2 1.4.0 Maven modules are generated, including WebAssembly,
+IndexedDB, WebGL and media. The adapter's version matches its upstream target; the BOM
 selects it independently of the parent and tools. See [Elemental2](ELEMENTAL2.md)
 for generation checks, browser coverage and the version policy.
 

@@ -2,7 +2,7 @@
 
 `io.instanto:elemental2-compat` is a standalone library providing access to browser
 and JavaScript APIs from Java applications compiled with TeaVM. It generates
-bindings for all eight Maven modules in Elemental2 1.2.3. Keep your application's
+bindings for all nine Maven modules in Elemental2 1.4.0. Keep your application's
 `elemental2.*` imports and replace the upstream Elemental2 dependencies with this
 artifact. The [main README](../README.md) shows repository setup and BOM usage.
 
@@ -16,11 +16,12 @@ artifact. The [main README](../README.md) shows repository setup and BOM usage.
 | `elemental2.indexeddb` | Databases, object stores, indexes, transactions and cursors |
 | `elemental2.webgl` | WebGL graphics APIs |
 | `elemental2.media` | Web Audio and encrypted-media APIs |
+| `elemental2.webassembly` | WebAssembly modules, instances, memories, tables and globals |
 
 ## Generation and coverage
 
-Maven downloads the original 1.2.3 JARs, which include their Java declarations.
-The generator translates every Java source file from all eight modules into
+Maven downloads the original 1.4.0 JARs, which include their Java declarations.
+The generator translates every Java source file from all nine modules into
 TeaVM bindings. The build compiles the whole result, and a coverage test checks
 that upstream types, fields and method overloads have generated counterparts.
 Native overlay casts use TeaVM's
@@ -48,8 +49,8 @@ database.
 ## Versions
 
 The compatibility artifact follows the upstream version and adds a fourth
-component for the compatibility revision. Elemental2 1.2.3 is adapted as
-`io.instanto:elemental2-compat:1.2.3.1`; `1.2.3` identifies the upstream API and
+component for the compatibility revision. Elemental2 1.4.0 is adapted as
+`io.instanto:elemental2-compat:1.4.0.1`; `1.4.0` identifies the upstream API and
 `.1` is the compatibility revision. During development the version carries a
 `-SNAPSHOT` qualifier. The separate group ID and artifact name identify the
 adaptation.

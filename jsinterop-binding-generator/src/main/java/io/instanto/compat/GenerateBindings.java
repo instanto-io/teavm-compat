@@ -60,6 +60,7 @@ public final class GenerateBindings {
     cu.findAll(ClassOrInterfaceDeclaration.class).forEach(GenerateBindings::adaptNativeType);
     cu.findAll(MethodCallExpr.class).forEach(GenerateBindings::adaptUnionCast);
     new ArrayList<>(cu.findAll(AnnotationExpr.class)).forEach(GenerateBindings::adaptAnnotation);
+    cu.getImports().removeIf(i -> i.getNameAsString().startsWith("org.jspecify."));
     normalizePromiseCallbacks(cu);
     GwtNativeBoundary.adapt(cu, overlays);
     adaptObjectVarargs(cu);
@@ -202,6 +203,13 @@ public final class GenerateBindings {
 
   private static void adaptAnnotation(AnnotationExpr annotation) {
     String kind = annotation.getNameAsString();
+    // Nullness annotations are not part of the generated binding and some are printed on
+    // scoping constructs, which javac rejects as type-use annotations.
+    if (kind.startsWith("org.jspecify.")
+        || Set.of("Nullable", "NonNull", "NullMarked", "NullUnmarked").contains(kind)) {
+      annotation.remove();
+      return;
+    }
     if (kind.equals(JS_INTEROP_PROPERTY) || kind.equals(JS_INTEROP_METHOD)) {
       adaptMemberAnnotation(annotation, kind);
     }
