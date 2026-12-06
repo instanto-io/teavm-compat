@@ -24,7 +24,8 @@ public class Elemental2CoverageTest {
       "webstorage/Storage",
       "indexeddb/IDBFactory",
       "webgl/WebGLRenderingContext",
-      "media/OfflineAudioContext"
+      "media/OfflineAudioContext",
+      "webassembly/WebAssembly"
     };
     Set<String> expected = new HashSet<>();
     Path generated = Path.of("../target/compat/elemental2");
@@ -82,6 +83,14 @@ public class Elemental2CoverageTest {
     }
   }
 
+  private static String signature(com.github.javaparser.ast.body.MethodDeclaration method) {
+    return method
+        .getSignature()
+        .asString()
+        .replaceAll(
+            "@(?:org\\.jspecify\\.annotations\\.)?(?:Nullable|NonNull|DoNotAutobox)\\s*", "");
+  }
+
   /** An adapter may live on an inherited interface because TeaVM overlay bodies are final. */
   private boolean exposesMethod(
       Path generated,
@@ -90,7 +99,7 @@ public class Elemental2CoverageTest {
       Set<String> seen)
       throws Exception {
     if (type.getMethodsByName(method.getNameAsString()).stream()
-        .anyMatch(m -> m.getSignature().equals(method.getSignature()))) return true;
+        .anyMatch(m -> signature(m).equals(signature(method)))) return true;
     if (method.isStatic()) return false;
     var unit = type.findCompilationUnit().orElseThrow();
     String pkg = unit.getPackageDeclaration().map(p -> p.getNameAsString() + ".").orElse("");

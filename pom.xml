@@ -44,7 +44,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-09-07T16:00:00Z</project.build.outputTimestamp>
     <gwt.version>2.13.1</gwt.version>
-    <elemental2.version>1.2.3</elemental2.version>
+    <elemental2.version>1.4.0</elemental2.version>
     <jsinterop.annotations.version>2.0.2</jsinterop.annotations.version>
     <jsinterop.base.version>1.2.0</jsinterop.base.version>
     <!-- Ports track the upstream API with a fourth compatibility revision.
@@ -52,7 +52,7 @@
          the metadata test enforces it. -->
     <gwt.user.compat.version>2.13.1.1-SNAPSHOT</gwt.user.compat.version>
     <gwt.modular.services.compat.version>2.13.1.1-SNAPSHOT</gwt.modular.services.compat.version>
-    <elemental2.compat.version>1.2.3.1-SNAPSHOT</elemental2.compat.version>
+    <elemental2.compat.version>1.4.0.1-SNAPSHOT</elemental2.compat.version>
     <jsinterop.base.compat.version>1.2.0.1-SNAPSHOT</jsinterop.base.compat.version>
     <teavm.optimization>SIMPLE</teavm.optimization>
     <gwt.style>PRETTY</gwt.style>
@@ -164,6 +164,11 @@
       <dependency>
         <groupId>com.google.elemental2</groupId>
         <artifactId>elemental2-media</artifactId>
+        <version>${elemental2.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.google.elemental2</groupId>
+        <artifactId>elemental2-webassembly</artifactId>
         <version>${elemental2.version}</version>
       </dependency>
       <dependency>

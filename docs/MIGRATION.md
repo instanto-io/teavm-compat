@@ -3,11 +3,11 @@
 Import `io.instanto:teavm-compat-bom:0.1.0-SNAPSHOT` and add the package repository in
 the README. Widget and compatibility releases have independent versions.
 
-`elemental2-compat` now uses `1.2.3.1-SNAPSHOT`: Elemental2 1.2.3 plus a
+`elemental2-compat` now uses `1.4.0.1-SNAPSHOT`: Elemental2 1.4.0 plus a
 compatibility revision. Import the updated BOM or change explicit references
 from `0.1.0-SNAPSHOT`. The parent, BOM and build tools keep their own versions.
 The expanded artifact includes IndexedDB, WebGL and media alongside the other
-five Elemental2 modules; Java package names are unchanged. Run `mvn clean verify`
+Elemental2 modules; Java package names are unchanged. Run `mvn clean verify`
 after changing versions to remove previously copied JARs from the build output.
 
 | Former artifact | Replacement |
