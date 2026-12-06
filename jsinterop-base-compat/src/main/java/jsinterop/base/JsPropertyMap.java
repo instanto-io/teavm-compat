@@ -41,8 +41,8 @@ public interface JsPropertyMap<T> extends JSObject {
     return Js.mapHas(this, key);
   }
 
-  default void delete(String key) {
-    Js.mapDelete(this, key);
+  default boolean delete(String key) {
+    return Js.mapDelete(this, key);
   }
 
   default void forEach(JsForEachCallbackFn cb) {

@@ -12,7 +12,7 @@
 
   <properties>
     <instanto.repository>teavm-compat</instanto.repository>
-    <jsinterop.base.compat.version>1.0.1.1-SNAPSHOT</jsinterop.base.compat.version>
+    <jsinterop.base.compat.version>1.2.0.1-SNAPSHOT</jsinterop.base.compat.version>
     <elemental2.compat.version>1.2.3.1-SNAPSHOT</elemental2.compat.version>
     <gwt.user.compat.version>2.13.1.1-SNAPSHOT</gwt.user.compat.version>
     <gwt.modular.services.compat.version>2.13.1.1-SNAPSHOT</gwt.modular.services.compat.version>

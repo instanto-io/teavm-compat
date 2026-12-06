@@ -23,8 +23,8 @@ public interface JsArrayLike<T> extends JSObject {
     return Js.asAny(getAt(index));
   }
 
-  default void delete(int index) {
-    Js.arrayDelete(this, index);
+  default boolean delete(int index) {
+    return Js.arrayDelete(this, index);
   }
 
   default java.util.List<T> asList() {

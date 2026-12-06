@@ -40,8 +40,8 @@ public final class Js {
 
   @JSBody(
       params = {"m", "k"},
-      script = "delete m[k];")
-  static native void mapDelete(JSObject m, String k);
+      script = "return delete m[k];")
+  static native boolean mapDelete(JSObject m, String k);
 
   @JSBody(
       params = {"m", "cb"},
@@ -73,8 +73,8 @@ public final class Js {
 
   @JSBody(
       params = {"a", "i"},
-      script = "delete a[i];")
-  static native void arrayDelete(JSObject a, int i);
+      script = "return delete a[i];")
+  static native boolean arrayDelete(JSObject a, int i);
 
   public static <T> JsConstructorFn<T> asConstructorFn(Class<T> type) {
     throw new UnsupportedOperationException(
@@ -218,5 +218,9 @@ public final class Js {
 
   public static int coerceToInt(Object v) {
     return (int) coerceToDouble(v);
+  }
+
+  public static boolean coerceToBoolean(Object value) {
+    return isTruthy(value);
   }
 }
