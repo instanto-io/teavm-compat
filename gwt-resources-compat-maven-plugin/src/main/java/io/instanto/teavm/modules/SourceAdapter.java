@@ -24,6 +24,12 @@ final class SourceAdapter {
 
   /** Adapts every Java source below {@code input} into {@code output}; returns how many. */
   static int adapt(Path input, Path output, boolean legacyJsni) throws IOException {
+    return adapt(input, output, legacyJsni, false);
+  }
+
+  /** Adapts every Java source below {@code input} into {@code output}; returns how many. */
+  static int adapt(Path input, Path output, boolean legacyJsni, boolean packageNamespace)
+      throws IOException {
     Path in = input.toRealPath();
     Path out = output.toFile().getCanonicalFile().toPath();
     if (in.startsWith(out) || out.startsWith(in))
@@ -37,7 +43,7 @@ final class SourceAdapter {
     java.util.Map<Path, String> inputs = new java.util.LinkedHashMap<>();
     for (Path source : sources)
       inputs.put(source, Files.readString(source, StandardCharsets.UTF_8));
-    BindingPipeline pipeline = new BindingPipeline(inputs.values(), legacyJsni);
+    BindingPipeline pipeline = new BindingPipeline(inputs.values(), legacyJsni, packageNamespace);
     for (Path source : sources) {
       Path relative = in.relativize(source);
       String text = inputs.get(source);

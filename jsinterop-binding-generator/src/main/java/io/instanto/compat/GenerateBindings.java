@@ -44,10 +44,14 @@ public final class GenerateBindings {
   }
 
   public static String transform(String source) {
-    return transform(source, Set.of());
+    return transform(source, Set.of(), false);
   }
 
   static String transform(String source, Set<String> overlays) {
+    return transform(source, overlays, false);
+  }
+
+  static String transform(String source, Set<String> overlays, boolean packageNamespace) {
     CompilationUnit cu = StaticJavaParser.parse(source);
     boolean eventFactory =
         source.contains("com.google.gwt.event.dom.client.DomEvent") && adaptEventFactories(cu);
@@ -57,7 +61,8 @@ public final class GenerateBindings {
       return cu.toString();
     }
     cu.addImport("org.teavm.jso.*");
-    cu.findAll(ClassOrInterfaceDeclaration.class).forEach(GenerateBindings::adaptNativeType);
+    cu.findAll(ClassOrInterfaceDeclaration.class)
+        .forEach(c -> adaptNativeType(c, packageNamespace));
     cu.findAll(MethodCallExpr.class).forEach(GenerateBindings::adaptUnionCast);
     new ArrayList<>(cu.findAll(AnnotationExpr.class)).forEach(GenerateBindings::adaptAnnotation);
     cu.getImports().removeIf(i -> i.getNameAsString().startsWith("org.jspecify."));
@@ -87,7 +92,7 @@ public final class GenerateBindings {
     return eventFactory;
   }
 
-  private static void adaptNativeType(ClassOrInterfaceDeclaration c) {
+  private static void adaptNativeType(ClassOrInterfaceDeclaration c, boolean packageNamespace) {
     var jsType = c.getAnnotationByName("JsType");
     boolean functor = c.getAnnotationByName("JsFunction").isPresent();
     if (jsType.isEmpty() && !functor) return;
@@ -100,14 +105,24 @@ public final class GenerateBindings {
     if (c.isInterface()) c.addExtendedType(JSOBJECT);
     else {
       c.addImplementedType(JSOBJECT);
+      String effectiveNamespace = namespace;
+      if (packageNamespace && namespace.isEmpty() && !global && !c.isNestedType()) {
+        // GWT JsInterop defaults an unannotated namespace to the Java package; TeaVM needs
+        // that package spelled out in the JS name.
+        effectiveNamespace =
+            c.findCompilationUnit()
+                .flatMap(CompilationUnit::getPackageDeclaration)
+                .map(p -> p.getNameAsString())
+                .orElse("");
+      }
       String qualified =
           global
               ? "globalThis"
               : "globalThis."
-                  + ((!namespace.isEmpty()
+                  + ((!effectiveNamespace.isEmpty()
                           && !Set.of(QUALIFIED_GLOBAL_CONSTANT, GLOBAL_CONSTANT, GLOBAL_NAMESPACE)
-                              .contains(namespace))
-                      ? namespace + "."
+                              .contains(effectiveNamespace))
+                      ? effectiveNamespace + "."
                       : "")
                   + name;
       // Explicit global access also prevents minifier names (e.g. CSS) shadowing browser globals.

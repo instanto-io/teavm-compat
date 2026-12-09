@@ -13,11 +13,21 @@ public final class BindingPipeline {
   private final JsInteropNames names;
   private final ErasedCallbackArguments erasedCallbacks;
   private final boolean legacyJsni;
+  private final boolean packageNamespace;
   private final GwtOverlayTypes overlays;
   private final NativeInheritedResults inheritedResults;
 
   public BindingPipeline(Collection<String> sources, boolean legacyJsni) {
+    this(sources, legacyJsni, false);
+  }
+
+  /**
+   * @param packageNamespace use the Java package as the JavaScript namespace of a native type that
+   *     does not declare one, matching GWT JsInterop defaults, instead of treating it as global
+   */
+  public BindingPipeline(Collection<String> sources, boolean legacyJsni, boolean packageNamespace) {
     this.legacyJsni = legacyJsni;
+    this.packageNamespace = packageNamespace;
     // All five indexes inspect the same original declarations. Keep a single syntax tree
     // per source; only the later, per-file transformation needs the lexical token stream.
     JavaParser parser =
@@ -50,7 +60,8 @@ public final class BindingPipeline {
                   overlays.transform(
                       names.transform(
                           erasedCallbacks.transform(inheritedResults.transform(nativeSource)))),
-                  overlays.types()));
+                  overlays.types(),
+                  packageNamespace));
         });
   }
 

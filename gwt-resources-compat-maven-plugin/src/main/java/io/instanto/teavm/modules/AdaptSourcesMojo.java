@@ -29,10 +29,19 @@ public final class AdaptSourcesMojo extends AbstractMojo {
   @Parameter(defaultValue = "false")
   private boolean legacyJsni;
 
+  /**
+   * Give a native type without an explicit namespace the Java package as its JavaScript namespace,
+   * as GWT JsInterop does. Without this, an unannotated native type is treated as a global.
+   */
+  @Parameter(defaultValue = "false")
+  private boolean packageNamespace;
+
   @Override
   public void execute() throws MojoExecutionException {
     try {
-      int count = SourceAdapter.adapt(sourceRoot.toPath(), outputRoot.toPath(), legacyJsni);
+      int count =
+          SourceAdapter.adapt(
+              sourceRoot.toPath(), outputRoot.toPath(), legacyJsni, packageNamespace);
       getLog().info("Adapted " + count + " sources for TeaVM into " + outputRoot);
     } catch (IOException | IllegalArgumentException | java.io.UncheckedIOException failure) {
       throw new MojoExecutionException(

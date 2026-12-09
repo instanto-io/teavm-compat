@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 
 import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.body.*;
+import java.util.Set;
 import org.junit.Test;
 
 public class GenerateBindingsTest {
@@ -114,6 +115,28 @@ public class GenerateBindingsTest {
     assertTrue(
         StaticJavaParser.parse(result).findAll(ConstructorDeclaration.class).stream()
             .anyMatch(c -> c.getParameters().isEmpty()));
+  }
+
+  @Test
+  public void packageNamespaceCanMatchGwtJsInteropDefault() {
+    String source =
+        "package example; import jsinterop.annotations.*; @JsType(isNative=true) public class Map"
+            + " { public Map(Object options){} }";
+    String global = GenerateBindings.transform(source);
+    assertTrue(global, global.contains("globalThis.Map"));
+    String packaged = GenerateBindings.transform(source, Set.of(), true);
+    assertTrue(packaged, packaged.contains("globalThis.example.Map"));
+  }
+
+  @Test
+  public void packageNamespaceKeepsExplicitAndGlobalNames() {
+    String source =
+        "package example; import jsinterop.annotations.*; @JsType(isNative=true,name=\"OSM\")"
+            + " public class Osm {} @JsType(isNative=true,name=\"Object\","
+            + "namespace=JsPackage.GLOBAL) class Plain {}";
+    String result = GenerateBindings.transform(source, Set.of(), true);
+    assertTrue(result, result.contains("globalThis.example.OSM"));
+    assertTrue(result, result.contains("globalThis.Object"));
   }
 
   @Test
