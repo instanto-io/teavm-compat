@@ -53,7 +53,8 @@ GWT-RPC and RequestFactory are separate protocol stacks, not GWT modules:
 
 See [GWT-RPC](docs/GWT-RPC.md) and
 [RequestFactory](docs/REQUESTFACTORY.md) for the wire details and module
-guides.
+guides. [Reflection-free servers](docs/GWT-SERVER.md) is the plan for generated
+server halves that also run on Cloudflare Workers.
 
 ## Versions
 
