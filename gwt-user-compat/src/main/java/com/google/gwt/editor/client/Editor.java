@@ -31,4 +31,13 @@ public interface Editor<T> {
   })
   @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
   @interface Ignore {}
+
+  @java.lang.annotation.Target({
+    java.lang.annotation.ElementType.FIELD,
+    java.lang.annotation.ElementType.METHOD
+  })
+  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+  @interface Path {
+    String value();
+  }
 }

@@ -14,6 +14,16 @@ rewriting its imports.
 | `elemental2-compat` | Generated TeaVM bindings for Elemental2 core, DOM, promises, SVG, storage, IndexedDB, WebGL and media APIs |
 | `gwt-user-compat` | A TeaVM implementation of the supported legacy `com.google.gwt.*` and `com.google.web.bindery.*` client APIs |
 | `gwt-modular-services-compat` | TeaVM implementations of the supported `org.gwtproject.safehtml`, `i18n`, and `editor` APIs |
+| `gwt-autobean-compat` | Shared AutoBean `Splittable` and TeaVM-safe JSON tree used by RequestFactory |
+| `gwt-rpc-core` | GWT-RPC v7 policy parsing, request/response codec and serializers |
+| `gwt-rpc-codegen` | Annotation processor for non-reflective GWT-RPC `TypeSerializer`s and stubs |
+| `gwt-rpc-browser` | Browser XHR transport for the GWT-RPC runtime |
+| `gwt-requestfactory-compat` | Source-compatible RequestFactory client API |
+| `gwt-requestfactory-client` | RequestFactory JSON envelope, operation keys and proxy support |
+| `gwt-requestfactory-browser` | Browser transport for RequestFactory |
+| `gwt-requestfactory-codegen` | Proxy/context/factory and operation-key generation |
+| `gwt-requestfactory-editor` | GWT Editor bridge and `RequestFactoryEditorDriver` support |
+| `gwt-requestfactory-editor-codegen` | Generated `RequestFactoryEditorDriver` implementations |
 | `gwt-uibinder-processor` | A javac annotation processor for supported UiBinder templates, ClientBundle resources, SafeHtmlTemplates and default string constants |
 | `gwt-resources-compat-maven-plugin` | Packages widget CSS, scripts, fonts and images, generates code to load them, and copies them into an application's website folder |
 | `jsinterop-binding-generator` | A build tool that adapts supported JsInterop declarations and JSNI bodies to TeaVM JSO |
@@ -28,6 +38,22 @@ including DOM, SVG, storage, IndexedDB, WebGL and media APIs. The
 [UiBinder processor guide](gwt-uibinder-processor/README.md) and
 [resource plugin guide](gwt-resources-compat-maven-plugin/README.md) show the
 two build tools in use.
+
+## GWT protocol runtimes
+
+GWT-RPC and RequestFactory are separate protocol stacks, not GWT modules:
+
+- they are plain TeaVM-side JARs; there is no `.gwt.xml` and no GWT permutation;
+- the server remains the stock GWT `RemoteServiceServlet` or
+  `RequestFactoryServlet` from `gwt-servlet`;
+- generated stubs, serializers and proxy implementations are produced by the
+  annotation processors;
+- framework adapters (for example a Sarto/Verrai `Caller` bridge) live outside
+  this repository.
+
+See [GWT-RPC](docs/GWT-RPC.md) and
+[RequestFactory](docs/REQUESTFACTORY.md) for the wire details and module
+guides.
 
 ## Versions
 
