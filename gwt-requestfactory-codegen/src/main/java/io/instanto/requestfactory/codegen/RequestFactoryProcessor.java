@@ -1,0 +1,1450 @@
+package io.instanto.requestfactory.codegen;
+
+import java.io.IOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import javax.annotation.processing.AbstractProcessor;
+import javax.annotation.processing.Filer;
+import javax.annotation.processing.ProcessingEnvironment;
+import javax.annotation.processing.RoundEnvironment;
+import javax.annotation.processing.SupportedAnnotationTypes;
+import javax.annotation.processing.SupportedSourceVersion;
+import javax.lang.model.SourceVersion;
+import javax.lang.model.element.AnnotationMirror;
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
+import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
+import javax.lang.model.element.PackageElement;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
+import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.ElementFilter;
+import javax.lang.model.util.Elements;
+import javax.lang.model.util.Types;
+import javax.tools.Diagnostic;
+import javax.tools.FileObject;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardLocation;
+
+/**
+ * Generates reflection-free RequestFactory proxy, context and factory implementations.
+ *
+ * <p>The target is source compatibility with existing GWT RequestFactory call sites. The generator
+ * currently supports scalar properties, nested entity and value proxies, lists of proxies, requests
+ * and instance requests. Operation names are emitted verbatim; hashed operation keys are a later
+ * step.
+ */
+@SupportedAnnotationTypes("*")
+@SupportedSourceVersion(SourceVersion.RELEASE_17)
+public final class RequestFactoryProcessor extends AbstractProcessor {
+
+  private static final String PROXY_FOR = "com.google.web.bindery.requestfactory.shared.ProxyFor";
+  private static final String PROXY_FOR_NAME =
+      "com.google.web.bindery.requestfactory.shared.ProxyForName";
+  private static final String REQUEST_FACTORY =
+      "com.google.web.bindery.requestfactory.shared.RequestFactory";
+  private static final String REQUEST_CONTEXT =
+      "com.google.web.bindery.requestfactory.shared.RequestContext";
+  private static final String ENTITY_PROXY =
+      "com.google.web.bindery.requestfactory.shared.EntityProxy";
+  private static final String VALUE_PROXY =
+      "com.google.web.bindery.requestfactory.shared.ValueProxy";
+  private static final String REQUEST = "com.google.web.bindery.requestfactory.shared.Request";
+  private static final String INSTANCE_REQUEST =
+      "com.google.web.bindery.requestfactory.shared.InstanceRequest";
+  private static final String RUNTIME = "io.instanto.requestfactory.runtime";
+
+  private Elements elements;
+  private Types types;
+  private final Set<String> processed = new LinkedHashSet<>();
+
+  @Override
+  public synchronized void init(ProcessingEnvironment processingEnv) {
+    super.init(processingEnv);
+    this.elements = processingEnv.getElementUtils();
+    this.types = processingEnv.getTypeUtils();
+  }
+
+  @Override
+  public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
+    if (roundEnv.processingOver()) {
+      return false;
+    }
+
+    List<TypeElement> proxies = new ArrayList<>();
+    List<TypeElement> factories = new ArrayList<>();
+    for (Element root : roundEnv.getRootElements()) {
+      if (root.getKind() != ElementKind.INTERFACE) {
+        continue;
+      }
+      TypeElement type = (TypeElement) root;
+      if (isProxy(type)) {
+        proxies.add(type);
+      } else if (isSubtype(type, REQUEST_FACTORY)) {
+        factories.add(type);
+      }
+    }
+
+    for (TypeElement proxy : proxies) {
+      if (processed.add(binaryName(proxy))) {
+        writeProxy(proxy);
+      }
+    }
+    for (TypeElement factory : factories) {
+      if (processed.add(binaryName(factory))) {
+        writeFactory(factory, proxies);
+      }
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------------
+  // Proxy generation
+  // ------------------------------------------------------------------
+
+  private void writeProxy(TypeElement proxy) {
+    String packageName = packageName(proxy);
+    String sourceType = proxy.getQualifiedName().toString();
+    String implName = implName(proxy);
+    boolean entity = isSubtype(proxy, ENTITY_PROXY);
+    String token = typeToken(binaryName(proxy));
+    List<Property> properties = properties(proxy);
+
+    StringBuilder out = new StringBuilder();
+    if (!packageName.isEmpty()) {
+      out.append("package ").append(packageName).append(";\n\n");
+    }
+    out.append("// Generated by requestfactory-codegen. Do not edit.\n");
+    out.append("@SuppressWarnings(\"unchecked\")\n");
+    out.append("public final class ")
+        .append(implName)
+        .append(" implements ")
+        .append(sourceType)
+        .append(", ")
+        .append(RUNTIME)
+        .append(".RfProxy {\n\n");
+    out.append("  public static final String TYPE_TOKEN = \"").append(token).append("\";\n");
+    out.append("  public static final boolean ENTITY = ").append(entity).append(";\n\n");
+    out.append("  public static final ")
+        .append(RUNTIME)
+        .append(".RfProxyFactory FACTORY =\n")
+        .append("      new ")
+        .append(RUNTIME)
+        .append(".RfProxyFactory() {\n")
+        .append("        @Override public String typeToken() { return TYPE_TOKEN; }\n")
+        .append("        @Override public Class<?> proxyClass() { return ")
+        .append(sourceType)
+        .append(".class; }\n")
+        .append("        @Override public boolean entity() { return ENTITY; }\n")
+        .append("        @Override public ")
+        .append(RUNTIME)
+        .append(".RfProxy create() { return new ")
+        .append(implName)
+        .append("(); }\n")
+        .append("      };\n\n");
+
+    out.append("  private String rfServerId;\n");
+    out.append("  private String rfVersion;\n");
+    out.append("  private Integer rfClientId;\n");
+    out.append("  private Integer rfSyntheticId;\n");
+    out.append("  private boolean rfDirty;\n");
+    out.append("  private final java.util.Set<String> rfDirtyProperties =")
+        .append(" new java.util.LinkedHashSet<>();\n");
+    for (Property property : properties) {
+      out.append("  private ")
+          .append(property.type)
+          .append(" p_")
+          .append(property.name)
+          .append(";\n");
+    }
+    out.append("\n  public ").append(implName).append("() {\n  }\n\n");
+
+    for (Property property : properties) {
+      out.append("  @Override public ")
+          .append(property.type)
+          .append(' ')
+          .append(property.getterName)
+          .append("() {\n")
+          .append("    return p_")
+          .append(property.name)
+          .append(";\n  }\n\n");
+      if (property.setterName != null) {
+        out.append("  @Override public void ")
+            .append(property.setterName)
+            .append('(')
+            .append(property.type)
+            .append(" value) {\n")
+            .append("    p_")
+            .append(property.name)
+            .append(" = value;\n")
+            .append("    rfDirty = true;\n")
+            .append("    rfDirtyProperties.add(\"")
+            .append(property.name)
+            .append("\");\n")
+            .append("  }\n\n");
+      }
+    }
+
+    if (entity) {
+      out.append("  @Override public ")
+          .append("com.google.web.bindery.requestfactory.shared")
+          .append(".EntityProxyId<")
+          .append(sourceType)
+          .append("> stableId() {\n")
+          .append("    return new ")
+          .append(RUNTIME)
+          .append(".RfProxyId<")
+          .append(sourceType)
+          .append(">(")
+          .append(sourceType)
+          .append(".class, TYPE_TOKEN, rfServerId, rfClientId, rfVersion);\n")
+          .append("  }\n\n");
+    }
+
+    out.append("  @Override public String typeToken() { return TYPE_TOKEN; }\n");
+    out.append("  @Override public Class<?> proxyClass() { return ")
+        .append(sourceType)
+        .append(".class; }\n");
+    out.append("  @Override public boolean entity() { return ENTITY; }\n");
+    out.append("  @Override public String serverId() { return rfServerId; }\n");
+    out.append("  @Override public void serverId(String value) { rfServerId = value; }\n");
+    out.append("  @Override public String version() { return rfVersion; }\n");
+    out.append("  @Override public void version(String value) { rfVersion = value; }\n");
+    out.append("  @Override public Integer clientId() { return rfClientId; }\n");
+    out.append("  @Override public void clientId(Integer value) { rfClientId = value; }\n");
+    out.append("  @Override public Integer syntheticId() { return rfSyntheticId; }\n");
+    out.append("  @Override public void syntheticId(Integer value) { rfSyntheticId = value; }\n");
+    out.append("  @Override public boolean dirty() { return rfDirty; }\n");
+    out.append("  @Override public void dirty(boolean value) {\n")
+        .append("    rfDirty = value;\n")
+        .append("    if (!value) rfDirtyProperties.clear();\n")
+        .append("  }\n\n");
+
+    out.append("  @Override public java.util.Map<String, Object> writeProperties(")
+        .append(RUNTIME)
+        .append(".RfCodec codec) {\n")
+        .append("    java.util.Map<String, Object> props = new java.util.LinkedHashMap<>();\n");
+    for (Property property : properties) {
+      if (!property.writable()) {
+        continue;
+      }
+      if (property.type.getKind().isPrimitive()) {
+        out.append("    props.put(\"")
+            .append(property.name)
+            .append("\", p_")
+            .append(property.name)
+            .append(");\n");
+      } else {
+        out.append("    if (p_")
+            .append(property.name)
+            .append(" != null) {\n")
+            .append("      props.put(\"")
+            .append(property.name)
+            .append("\", ")
+            .append(encodeExpression(property.type, "p_" + property.name))
+            .append(");\n")
+            .append("    }\n");
+      }
+    }
+    out.append("    return props;\n  }\n\n");
+
+    out.append("  @Override public java.util.Map<String, Object> writeDelta(")
+        .append(RUNTIME)
+        .append(".RfCodec codec) {\n")
+        .append("    java.util.Map<String, Object> props = new java.util.LinkedHashMap<>();\n");
+    for (Property property : properties) {
+      if (!property.writable()) {
+        continue;
+      }
+      String local = "delta_" + property.name;
+      out.append("    if (rfDirtyProperties.contains(\"")
+          .append(property.name)
+          .append("\")) {\n")
+          .append("      ")
+          .append(property.type)
+          .append(' ')
+          .append(local)
+          .append(" = p_")
+          .append(property.name)
+          .append(";\n");
+      if (property.type.getKind().isPrimitive()) {
+        out.append("      props.put(\"")
+            .append(property.name)
+            .append("\", ")
+            .append(encodeExpression(property.type, local))
+            .append(");\n");
+      } else {
+        out.append("      props.put(\"")
+            .append(property.name)
+            .append("\", ")
+            .append(local)
+            .append(" == null ? null : ")
+            .append(encodeExpression(property.type, local))
+            .append(");\n");
+      }
+      out.append("    }\n");
+    }
+    out.append("    return props;\n  }\n\n");
+
+    out.append("  @Override public void readProperties(java.util.Map<String, Object> props, ")
+        .append(RUNTIME)
+        .append(".RfCodec codec, ")
+        .append(RUNTIME)
+        .append(".RfCodec.Decoded decoded) {\n");
+    for (Property property : properties) {
+      String raw = "props.get(\"" + property.name + "\")";
+      if (isListOrSet(property.type)) {
+        TypeMirror element = containerElementType(property.type);
+        String collection =
+            isSet(property.type) ? "java.util.LinkedHashSet" : "java.util.ArrayList";
+        out.append("    if (props.containsKey(\"")
+            .append(property.name)
+            .append("\")) {\n")
+            .append("      java.util.List<Object> raw_")
+            .append(property.name)
+            .append(" = (java.util.List<Object>) ")
+            .append(raw)
+            .append(";\n")
+            .append("      ")
+            .append(property.type)
+            .append(" decoded_")
+            .append(property.name)
+            .append(" = new ")
+            .append(collection)
+            .append("<>();\n")
+            .append("      for (Object item : raw_")
+            .append(property.name)
+            .append(") {\n")
+            .append("        decoded_")
+            .append(property.name)
+            .append(".add(")
+            .append(decodeExpression(element, "item"))
+            .append(");\n")
+            .append("      }\n")
+            .append("      p_")
+            .append(property.name)
+            .append(" = decoded_")
+            .append(property.name)
+            .append(";\n")
+            .append("    }\n");
+      } else if (isMap(property.type)) {
+        DeclaredType declared = (DeclaredType) property.type;
+        TypeMirror keyType = typeArgument(declared, 0);
+        TypeMirror valueType = typeArgument(declared, 1);
+        out.append("    if (props.containsKey(\"")
+            .append(property.name)
+            .append("\")) {\n")
+            .append("      java.util.Map<String, Object> raw_")
+            .append(property.name)
+            .append(" = (java.util.Map<String, Object>) ")
+            .append(raw)
+            .append(";\n")
+            .append("      ")
+            .append(property.type)
+            .append(" decoded_")
+            .append(property.name)
+            .append(" = new java.util.LinkedHashMap<>();\n")
+            .append("      for (java.util.Map.Entry<String, Object> entry : raw_")
+            .append(property.name)
+            .append(".entrySet()) {\n")
+            .append("        decoded_")
+            .append(property.name)
+            .append(".put(")
+            .append(decodeKeyExpression(keyType))
+            .append(", ")
+            .append(decodeExpression(valueType, "entry.getValue()"))
+            .append(");\n")
+            .append("      }\n")
+            .append("      p_")
+            .append(property.name)
+            .append(" = decoded_")
+            .append(property.name)
+            .append(";\n")
+            .append("    }\n");
+      } else {
+        out.append("    if (props.containsKey(\"")
+            .append(property.name)
+            .append("\")) {\n")
+            .append("      p_")
+            .append(property.name)
+            .append(" = ")
+            .append(decodeExpression(property.type, raw))
+            .append(";\n    }\n");
+      }
+    }
+    out.append("  }\n\n");
+
+    out.append("  @Override public ")
+        .append(RUNTIME)
+        .append(".RfProxy copy() {\n")
+        .append("    ")
+        .append(implName)
+        .append(" copy = new ")
+        .append(implName)
+        .append("();\n")
+        .append("    copy.rfServerId = rfServerId;\n")
+        .append("    copy.rfVersion = rfVersion;\n")
+        .append("    copy.rfClientId = rfClientId;\n")
+        .append("    copy.rfSyntheticId = rfSyntheticId;\n")
+        .append("    copy.rfDirty = false;\n");
+    for (Property property : properties) {
+      out.append("    copy.p_")
+          .append(property.name)
+          .append(" = p_")
+          .append(property.name)
+          .append(";\n");
+    }
+    out.append("    return copy;\n  }\n");
+
+    out.append("  @Override public java.util.List<")
+        .append(RUNTIME)
+        .append(".RfProxy> referencedProxies() {\n")
+        .append("    java.util.List<")
+        .append(RUNTIME)
+        .append(".RfProxy> result = new java.util.ArrayList<>();\n");
+    for (Property property : properties) {
+      if (property.type.getKind() != TypeKind.DECLARED) {
+        continue;
+      }
+      TypeElement element = (TypeElement) ((DeclaredType) property.type).asElement();
+      if (isProxy(element)) {
+        out.append("    if (p_")
+            .append(property.name)
+            .append(" instanceof ")
+            .append(RUNTIME)
+            .append(".RfProxy) result.add((")
+            .append(RUNTIME)
+            .append(".RfProxy) p_")
+            .append(property.name)
+            .append(");\n");
+      } else if (isListOfProxy(property.type)) {
+        out.append("    if (p_")
+            .append(property.name)
+            .append(" != null) {\n")
+            .append("      for (Object item : p_")
+            .append(property.name)
+            .append(") {\n")
+            .append("        if (item instanceof ")
+            .append(RUNTIME)
+            .append(".RfProxy) result.add((")
+            .append(RUNTIME)
+            .append(".RfProxy) item);\n")
+            .append("      }\n    }\n");
+      } else if (isMap(property.type)) {
+        TypeMirror valueType = typeArgument((DeclaredType) property.type, 1);
+        if (valueType != null
+            && valueType.getKind() == TypeKind.DECLARED
+            && isProxy((TypeElement) ((DeclaredType) valueType).asElement())) {
+          out.append("    if (p_")
+              .append(property.name)
+              .append(" != null) {\n")
+              .append("      for (Object item : p_")
+              .append(property.name)
+              .append(".values()) {\n")
+              .append("        if (item instanceof ")
+              .append(RUNTIME)
+              .append(".RfProxy) result.add((")
+              .append(RUNTIME)
+              .append(".RfProxy) item);\n")
+              .append("      }\n    }\n");
+        }
+      }
+    }
+    out.append("    return result;\n  }\n");
+    out.append("}\n");
+
+    writeSource(packageName, implName, out, proxy);
+  }
+
+  private List<Property> properties(TypeElement proxy) {
+    Map<String, Property> properties = new LinkedHashMap<>();
+    collectProperties(proxy, properties, new LinkedHashSet<>());
+    List<Property> result = new ArrayList<>();
+    for (Property property : properties.values()) {
+      if (property.getterName != null && property.type != null) {
+        result.add(property);
+      }
+    }
+    return result;
+  }
+
+  private void collectProperties(
+      TypeElement type, Map<String, Property> properties, Set<String> visited) {
+    if (!visited.add(type.getQualifiedName().toString())) {
+      return;
+    }
+    for (TypeMirror superInterface : type.getInterfaces()) {
+      if (superInterface.getKind() != TypeKind.DECLARED) {
+        continue;
+      }
+      TypeElement superElement = (TypeElement) ((DeclaredType) superInterface).asElement();
+      String superName = superElement.getQualifiedName().toString();
+      if (superName.equals("com.google.web.bindery.requestfactory.shared.BaseProxy")
+          || superName.equals("com.google.web.bindery.requestfactory.shared.EntityProxy")
+          || superName.equals("com.google.web.bindery.requestfactory.shared.ValueProxy")) {
+        continue;
+      }
+      collectProperties(superElement, properties, visited);
+    }
+    for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
+      if (method.getModifiers().contains(Modifier.STATIC)) {
+        continue;
+      }
+      String name = method.getSimpleName().toString();
+      if (method.getParameters().isEmpty() && method.getReturnType().getKind() != TypeKind.VOID) {
+        if (name.startsWith("get") && name.length() > 3) {
+          String property = decapitalize(name.substring(3));
+          if (!"class".equals(property) && !"stableId".equals(property)) {
+            properties.computeIfAbsent(property, key -> new Property(key)).getterName = name;
+            properties.get(property).type = method.getReturnType();
+          }
+        } else if (name.startsWith("is")
+            && name.length() > 2
+            && method.getReturnType().getKind() == TypeKind.BOOLEAN) {
+          String property = decapitalize(name.substring(2));
+          properties.computeIfAbsent(property, key -> new Property(key)).getterName = name;
+          properties.get(property).type = method.getReturnType();
+        }
+      } else if (name.startsWith("set")
+          && name.length() > 3
+          && method.getParameters().size() == 1) {
+        String property = decapitalize(name.substring(3));
+        Property existing = properties.computeIfAbsent(property, Property::new);
+        existing.setterName = name;
+        existing.type = method.getParameters().get(0).asType();
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Factory and context generation
+  // ------------------------------------------------------------------
+
+  private void writeFactory(TypeElement factory, List<TypeElement> proxies) {
+    String packageName = packageName(factory);
+    String sourceType = factory.getQualifiedName().toString();
+    String implName = implName(factory);
+    List<TypeElement> contexts = new ArrayList<>();
+    for (ExecutableElement method : ElementFilter.methodsIn(factory.getEnclosedElements())) {
+      if (method.getModifiers().contains(Modifier.STATIC)) {
+        continue;
+      }
+      if (method.getReturnType().getKind() != TypeKind.DECLARED) {
+        continue;
+      }
+      TypeElement returnType = (TypeElement) ((DeclaredType) method.getReturnType()).asElement();
+      if (isSubtype(returnType, REQUEST_CONTEXT) && !contexts.contains(returnType)) {
+        contexts.add(returnType);
+      }
+    }
+
+    for (TypeElement context : contexts) {
+      writeContext(factory, context);
+    }
+    writeDeobfuscator(factory, contexts, proxies);
+
+    StringBuilder out = new StringBuilder();
+    if (!packageName.isEmpty()) {
+      out.append("package ").append(packageName).append(";\n\n");
+    }
+    out.append("// Generated by requestfactory-codegen. Do not edit.\n");
+    out.append("@SuppressWarnings(\"unchecked\")\n");
+    out.append("public final class ")
+        .append(implName)
+        .append(" extends ")
+        .append(RUNTIME)
+        .append(".RfRequestFactoryBase implements ")
+        .append(sourceType)
+        .append(" {\n\n");
+    out.append("  public ")
+        .append(implName)
+        .append("() {\n")
+        .append("    super(\"")
+        .append(binaryName(factory))
+        .append("\");\n")
+        .append("    registerProxies();\n  }\n\n");
+    out.append("  public ")
+        .append(implName)
+        .append("(")
+        .append(RUNTIME)
+        .append(".RfRuntime runtime) {\n")
+        .append("    super(\"")
+        .append(binaryName(factory))
+        .append("\", runtime);\n")
+        .append("    registerProxies();\n  }\n\n");
+    out.append("  private void registerProxies() {\n");
+    for (TypeElement proxy : proxies) {
+      out.append("    runtime().registry().register(")
+          .append(implQualifiedName(proxy))
+          .append(".FACTORY);\n");
+    }
+    out.append("  }\n");
+    for (ExecutableElement method : ElementFilter.methodsIn(factory.getEnclosedElements())) {
+      if (method.getModifiers().contains(Modifier.STATIC)
+          || method.getParameters().size() != 0
+          || method.getReturnType().getKind() != TypeKind.DECLARED) {
+        continue;
+      }
+      TypeElement returnType = (TypeElement) ((DeclaredType) method.getReturnType()).asElement();
+      if (!isSubtype(returnType, REQUEST_CONTEXT)) {
+        continue;
+      }
+      out.append("\n  @Override public ")
+          .append(returnType.getQualifiedName())
+          .append(' ')
+          .append(method.getSimpleName())
+          .append("() {\n")
+          .append("    return new ")
+          .append(contextImplName(returnType))
+          .append("(runtime(), this);\n  }\n");
+    }
+    out.append("}\n");
+    writeSource(packageName, implName, out, factory);
+
+    writeServiceFile(factory, implName);
+  }
+
+  private void writeContext(TypeElement factory, TypeElement context) {
+    String packageName = packageName(context);
+    String sourceType = context.getQualifiedName().toString();
+    String implName = contextImplName(context);
+
+    StringBuilder out = new StringBuilder();
+    if (!packageName.isEmpty()) {
+      out.append("package ").append(packageName).append(";\n\n");
+    }
+    out.append("// Generated by requestfactory-codegen. Do not edit.\n");
+    out.append("@SuppressWarnings(\"unchecked\")\n");
+    out.append("public final class ")
+        .append(implName)
+        .append(" extends ")
+        .append(RUNTIME)
+        .append(".RfContextBase implements ")
+        .append(sourceType)
+        .append(" {\n\n");
+    out.append("  public ")
+        .append(implName)
+        .append("(")
+        .append(RUNTIME)
+        .append(".RfRuntime runtime, ")
+        .append(RUNTIME)
+        .append(".RfRequestFactoryBase factory) {\n")
+        .append("    super(runtime, factory);\n  }\n");
+
+    for (ExecutableElement method : ElementFilter.methodsIn(context.getEnclosedElements())) {
+      if (method.getModifiers().contains(Modifier.STATIC)
+          || method.getModifiers().contains(Modifier.DEFAULT)) {
+        continue;
+      }
+      if (method.getReturnType().getKind() != TypeKind.DECLARED) {
+        continue;
+      }
+      DeclaredType returnType = (DeclaredType) method.getReturnType();
+      TypeElement returnElement = (TypeElement) returnType.asElement();
+      if (isSubtype(returnElement, INSTANCE_REQUEST)) {
+        writeInstanceMethod(out, context, method, returnType);
+      } else if (isSubtype(returnElement, REQUEST)) {
+        writeRequestMethod(out, context, method, returnType);
+      }
+    }
+    out.append("}\n");
+    writeSource(packageName, implName, out, context);
+  }
+
+  private void writeRequestMethod(
+      StringBuilder out, TypeElement context, ExecutableElement method, DeclaredType requestType) {
+    TypeMirror resultType = typeArgument(requestType, 0);
+    out.append("\n  @Override public ")
+        .append(method.getReturnType())
+        .append(' ')
+        .append(method.getSimpleName())
+        .append('(');
+    List<? extends VariableElement> parameters = method.getParameters();
+    for (int i = 0; i < parameters.size(); i++) {
+      if (i > 0) {
+        out.append(", ");
+      }
+      out.append(parameters.get(i).asType()).append(" arg").append(i);
+    }
+    out.append(") {\n");
+    out.append("    java.util.List<Object> params = new java.util.ArrayList<>();\n");
+    for (int i = 0; i < parameters.size(); i++) {
+      out.append("    params.add(")
+          .append(parameterExpression(parameters.get(i).asType(), "arg" + i))
+          .append(");\n");
+    }
+    out.append("    return new ")
+        .append(RUNTIME)
+        .append(".RfRequestBase<")
+        .append(resultType)
+        .append(">(runtime(), this, \"")
+        .append(operationKey(context, method))
+        .append("\", params, ")
+        .append(decoder(resultType))
+        .append(");\n  }\n");
+  }
+
+  private void writeInstanceMethod(
+      StringBuilder out, TypeElement context, ExecutableElement method, DeclaredType requestType) {
+    TypeMirror proxyType = typeArgument(requestType, 0);
+    TypeMirror resultType = typeArgument(requestType, 1);
+    out.append("\n  @Override public ")
+        .append(method.getReturnType())
+        .append(' ')
+        .append(method.getSimpleName())
+        .append('(');
+    List<? extends VariableElement> parameters = method.getParameters();
+    for (int i = 0; i < parameters.size(); i++) {
+      if (i > 0) {
+        out.append(", ");
+      }
+      out.append(parameters.get(i).asType()).append(" arg").append(i);
+    }
+    out.append(") {\n");
+    out.append("    java.util.List<Object> params = new java.util.ArrayList<>();\n");
+    for (int i = 0; i < parameters.size(); i++) {
+      out.append("    params.add(")
+          .append(parameterExpression(parameters.get(i).asType(), "arg" + i))
+          .append(");\n");
+    }
+    out.append("    return new ")
+        .append(RUNTIME)
+        .append(".RfInstanceRequestBase<")
+        .append(proxyType)
+        .append(", ")
+        .append(resultType)
+        .append(">(runtime(), this, \"")
+        .append(operationKey(context, method))
+        .append("\", params, ")
+        .append(decoder(resultType))
+        .append(");\n  }\n");
+  }
+
+  private String decoder(TypeMirror type) {
+    if (type.getKind() == TypeKind.VOID || isVoid(type)) {
+      return "null";
+    }
+    if (type.getKind() == TypeKind.DECLARED) {
+      TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
+      if (isProxy(element)) {
+        return "(response, index, decoded, codec) -> ("
+            + type
+            + ") codec.decodeReference(response.result(index), decoded)";
+      }
+      if (isListOfProxy(type)) {
+        TypeMirror elementType = typeArgument((DeclaredType) type, 0);
+        TypeElement elementElement = (TypeElement) ((DeclaredType) elementType).asElement();
+        return "(response, index, decoded, codec) -> ("
+            + type
+            + ") codec.decodeValue(response.result(index), "
+            + implQualifiedName(elementElement)
+            + ".FACTORY, decoded)";
+      }
+    }
+    if (type.getKind().isPrimitive()) {
+      return primitiveDecoder(type.getKind());
+    }
+    if (isString(type)) {
+      return "(response, index, decoded, codec) -> (java.lang.String) response.result(index)";
+    }
+    if (isBoxed(type, "java.lang.Long")) {
+      return "(response, index, decoded, codec) -> java.lang.Long.valueOf("
+          + longExpression("response.result(index)")
+          + ")";
+    }
+    return "(response, index, decoded, codec) -> (" + type + ") response.result(index)";
+  }
+
+  /** GWT encodes Long values as decimal strings; accept numbers too. */
+  private static String longExpression(String value) {
+    return "("
+        + value
+        + " instanceof Number ? ((Number) "
+        + value
+        + ").longValue() : java.lang.Long.parseLong(java.lang.String.valueOf("
+        + value
+        + ")))";
+  }
+
+  private String primitiveDecoder(TypeKind kind) {
+    switch (kind) {
+      case BOOLEAN:
+        return "(response, index, decoded, codec) -> Boolean.TRUE.equals(response.result(index))";
+      case BYTE:
+        return "(response, index, decoded, codec) -> ((Number) response.result(index)).byteValue()";
+      case CHAR:
+        return "(response, index, decoded, codec) -> (char) ((Number) response.result(index)).intValue()";
+      case DOUBLE:
+        return "(response, index, decoded, codec) -> ((Number) response.result(index)).doubleValue()";
+      case FLOAT:
+        return "(response, index, decoded, codec) -> ((Number) response.result(index)).floatValue()";
+      case INT:
+        return "(response, index, decoded, codec) -> ((Number) response.result(index)).intValue()";
+      case LONG:
+        return "(response, index, decoded, codec) -> " + longExpression("response.result(index)");
+      case SHORT:
+        return "(response, index, decoded, codec) -> ((Number) response.result(index)).shortValue()";
+      default:
+        return "null";
+    }
+  }
+
+  /**
+   * Parameters stay in their source form here; {@code RfRequestBase} encodes them when the request
+   * is fired. This keeps editable proxies visible to the dirty-operation collector instead of
+   * reducing them to id maps too early.
+   */
+  private String parameterExpression(TypeMirror type, String value) {
+    return value;
+  }
+
+  // ------------------------------------------------------------------
+  // Operation keys and deobfuscator generation
+  // ------------------------------------------------------------------
+
+  private void writeDeobfuscator(
+      TypeElement factory, List<TypeElement> contexts, List<TypeElement> proxies) {
+    String packageName = packageName(factory);
+    String className = flattenedName(factory) + "DeobfuscatorBuilder";
+    StringBuilder out = new StringBuilder();
+    if (!packageName.isEmpty()) {
+      out.append("package ").append(packageName).append(";\n\n");
+    }
+    out.append("// Generated by requestfactory-codegen. Do not edit.\n");
+    out.append("public final class ")
+        .append(className)
+        .append(" extends com.google.web.bindery.requestfactory.vm.impl.Deobfuscator.Builder {\n");
+    out.append("  {\n");
+
+    for (TypeElement context : contexts) {
+      for (ExecutableElement method : ElementFilter.methodsIn(context.getEnclosedElements())) {
+        if (method.getModifiers().contains(Modifier.STATIC)
+            || method.getModifiers().contains(Modifier.DEFAULT)
+            || method.getReturnType().getKind() != TypeKind.DECLARED) {
+          continue;
+        }
+        TypeElement returnType = (TypeElement) ((DeclaredType) method.getReturnType()).asElement();
+        if (!isSubtype(returnType, REQUEST) && !isSubtype(returnType, INSTANCE_REQUEST)) {
+          continue;
+        }
+        String clientDescriptor = methodDescriptor(method, false);
+        String domainDescriptor = domainDescriptor(context, method);
+        out.append(
+                "    withOperation(new com.google.web.bindery.requestfactory.vm.impl.OperationKey(\"")
+            .append(operationKey(context, method))
+            .append("\"),\n")
+            .append(
+                "        new com.google.web.bindery.requestfactory.vm.impl.OperationData.Builder()\n")
+            .append("            .withClientMethodDescriptor(\"")
+            .append(clientDescriptor)
+            .append("\")\n")
+            .append("            .withDomainMethodDescriptor(\"")
+            .append(domainDescriptor)
+            .append("\")\n")
+            .append("            .withMethodName(\"")
+            .append(method.getSimpleName())
+            .append("\")\n")
+            .append("            .withRequestContext(\"")
+            .append(binaryName(context))
+            .append("\")\n")
+            .append("            .build());\n");
+      }
+    }
+
+    for (TypeElement proxy : proxies) {
+      String token = typeToken(binaryName(proxy));
+      out.append("    withRawTypeToken(\"")
+          .append(token)
+          .append("\", \"")
+          .append(binaryName(proxy))
+          .append("\");\n");
+      String domainName = domainBinaryName(proxy);
+      if (domainName != null) {
+        out.append("    withClientToDomainMappings(\"")
+            .append(domainName)
+            .append("\", java.util.Arrays.asList(\"")
+            .append(binaryName(proxy))
+            .append("\"));\n");
+      }
+    }
+
+    out.append("  }\n}\n");
+    writeSource(packageName, className, out, factory);
+  }
+
+  private String operationKey(TypeElement context, ExecutableElement method) {
+    String descriptor = methodDescriptor(method, false);
+    return hash(binaryName(context) + "::" + method.getSimpleName() + descriptor);
+  }
+
+  private String methodDescriptor(ExecutableElement method, boolean domainTypes) {
+    StringBuilder descriptor = new StringBuilder("(");
+    for (VariableElement parameter : method.getParameters()) {
+      TypeMirror type = parameter.asType();
+      if (domainTypes && type.getKind() == TypeKind.DECLARED) {
+        TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
+        TypeElement domain = proxyDomainType(element);
+        if (domain != null) {
+          descriptor.append(descriptor(domain.asType()));
+          continue;
+        }
+        String domainName = domainBinaryName(element);
+        if (domainName != null) {
+          descriptor.append("L").append(domainName.replace('.', '/')).append(";");
+          continue;
+        }
+      }
+      descriptor.append(descriptor(type));
+    }
+    descriptor.append(")V");
+    return descriptor.toString();
+  }
+
+  private String descriptor(TypeMirror type) {
+    switch (type.getKind()) {
+      case BOOLEAN:
+        return "Z";
+      case BYTE:
+        return "B";
+      case CHAR:
+        return "C";
+      case DOUBLE:
+        return "D";
+      case FLOAT:
+        return "F";
+      case INT:
+        return "I";
+      case LONG:
+        return "J";
+      case SHORT:
+        return "S";
+      case VOID:
+        return "V";
+      case ARRAY:
+        return "[" + descriptor(((javax.lang.model.type.ArrayType) type).getComponentType());
+      case TYPEVAR:
+        return descriptor(types.erasure(type));
+      case DECLARED:
+        TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
+        return "L" + binaryName(element).replace('.', '/') + ";";
+      default:
+        return "Ljava/lang/Object;";
+    }
+  }
+
+  private String domainDescriptor(TypeElement context, ExecutableElement method) {
+    String serviceName =
+        annotationString(context, "com.google.web.bindery.requestfactory.shared.ServiceName");
+    boolean hasService = serviceName != null && !serviceName.isEmpty();
+    if (!hasService) {
+      TypeMirror serviceClass =
+          annotationType(context, "com.google.web.bindery.requestfactory.shared.Service");
+      hasService = serviceClass != null && serviceClass.getKind() == TypeKind.DECLARED;
+    }
+    if (!hasService) {
+      return methodDescriptor(method, false);
+    }
+    // Map proxy parameters to their domain names even when the domain class
+    // is not on the annotation-processing classpath (for example, shared
+    // interfaces compiled before the server-side fixture).
+    return methodDescriptor(method, true);
+  }
+
+  private TypeElement domainType(TypeElement context) {
+    String serviceName =
+        annotationString(context, "com.google.web.bindery.requestfactory.shared.ServiceName");
+    if (serviceName != null && !serviceName.isEmpty()) {
+      return elements.getTypeElement(serviceName);
+    }
+    TypeMirror serviceClass =
+        annotationType(context, "com.google.web.bindery.requestfactory.shared.Service");
+    if (serviceClass != null && serviceClass.getKind() == TypeKind.DECLARED) {
+      return (TypeElement) ((DeclaredType) serviceClass).asElement();
+    }
+    return null;
+  }
+
+  private String domainBinaryName(TypeElement proxy) {
+    String name = annotationString(proxy, PROXY_FOR_NAME);
+    if (name != null && !name.isEmpty()) {
+      return name;
+    }
+    TypeMirror domain = annotationType(proxy, PROXY_FOR);
+    if (domain != null && domain.getKind() == TypeKind.DECLARED) {
+      return binaryName((TypeElement) ((DeclaredType) domain).asElement());
+    }
+    return null;
+  }
+
+  private TypeElement proxyDomainType(TypeElement proxy) {
+    String name = annotationString(proxy, PROXY_FOR_NAME);
+    if (name != null && !name.isEmpty()) {
+      return elements.getTypeElement(name);
+    }
+    TypeMirror domain = annotationType(proxy, PROXY_FOR);
+    if (domain != null && domain.getKind() == TypeKind.DECLARED) {
+      return (TypeElement) ((DeclaredType) domain).asElement();
+    }
+    return null;
+  }
+
+  private String annotationString(TypeElement type, String annotationName) {
+    for (AnnotationMirror mirror : type.getAnnotationMirrors()) {
+      TypeElement annotation = (TypeElement) mirror.getAnnotationType().asElement();
+      if (!annotation.getQualifiedName().contentEquals(annotationName)) {
+        continue;
+      }
+      for (Map.Entry<
+              ? extends ExecutableElement, ? extends javax.lang.model.element.AnnotationValue>
+          entry : mirror.getElementValues().entrySet()) {
+        if (entry.getKey().getSimpleName().contentEquals("value")) {
+          Object value = entry.getValue().getValue();
+          return value == null ? null : value.toString();
+        }
+      }
+    }
+    return null;
+  }
+
+  private TypeMirror annotationType(TypeElement type, String annotationName) {
+    for (AnnotationMirror mirror : type.getAnnotationMirrors()) {
+      TypeElement annotation = (TypeElement) mirror.getAnnotationType().asElement();
+      if (!annotation.getQualifiedName().contentEquals(annotationName)) {
+        continue;
+      }
+      for (Map.Entry<
+              ? extends ExecutableElement, ? extends javax.lang.model.element.AnnotationValue>
+          entry : mirror.getElementValues().entrySet()) {
+        if (entry.getKey().getSimpleName().contentEquals("value")) {
+          Object value = entry.getValue().getValue();
+          return value instanceof TypeMirror ? (TypeMirror) value : null;
+        }
+      }
+    }
+    return null;
+  }
+
+  private String hash(String raw) {
+    try {
+      byte[] digest =
+          MessageDigest.getInstance("SHA-1").digest(raw.getBytes(StandardCharsets.UTF_8));
+      return gwtBase64(digest);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static String gwtBase64(byte[] digest) {
+    return Base64.getEncoder().encodeToString(digest).replace('+', '$').replace('/', '_');
+  }
+
+  // ------------------------------------------------------------------
+  // Type helpers
+  // ------------------------------------------------------------------
+
+  private String encodeExpression(TypeMirror type, String value) {
+    if (isEnum(type)) {
+      return "((java.lang.Enum<?>) " + value + ").ordinal()";
+    }
+    if (isDate(type)) {
+      return "java.lang.String.valueOf(" + value + ".getTime())";
+    }
+    if (type.getKind() == TypeKind.DECLARED) {
+      TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
+      if (isProxy(element) || isListOrSet(type) || isMap(type)) {
+        return "codec.encodeValue(" + value + ")";
+      }
+    }
+    return value;
+  }
+
+  private String decodeExpression(TypeMirror type, String value) {
+    if (isEnum(type)) {
+      return "(" + type + ") " + type + ".values()[((Number) " + value + ").intValue()]";
+    }
+    if (isDate(type)) {
+      return "new java.util.Date(java.lang.Long.parseLong(java.lang.String.valueOf("
+          + value
+          + ")))";
+    }
+    if (isMap(type)) {
+      return "(" + type + ") codec.decodeValue(" + value + ", null, decoded)";
+    }
+    if (type.getKind().isPrimitive()) {
+      switch (type.getKind()) {
+        case BOOLEAN:
+          return "Boolean.TRUE.equals(" + value + ")";
+        case BYTE:
+          return "((Number) " + value + ").byteValue()";
+        case CHAR:
+          return "(char) ((Number) " + value + ").intValue()";
+        case DOUBLE:
+          return "((Number) " + value + ").doubleValue()";
+        case FLOAT:
+          return "((Number) " + value + ").floatValue()";
+        case INT:
+          return "((Number) " + value + ").intValue()";
+        case LONG:
+          return longExpression(value);
+        case SHORT:
+          return "((Number) " + value + ").shortValue()";
+        default:
+          return value;
+      }
+    }
+    if (type.getKind() == TypeKind.DECLARED) {
+      TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
+      if (isProxy(element)) {
+        return "("
+            + type
+            + ") codec.decodeValue("
+            + value
+            + ", "
+            + implQualifiedName(element)
+            + ".FACTORY, decoded)";
+      }
+      if (isListOfProxy(type)) {
+        TypeMirror elementType = typeArgument((DeclaredType) type, 0);
+        if (elementType == null || elementType.getKind() != TypeKind.DECLARED) {
+          return "(" + type + ") " + value;
+        }
+        TypeElement elementElement = (TypeElement) ((DeclaredType) elementType).asElement();
+        return "("
+            + type
+            + ") codec.decodeValue("
+            + value
+            + ", "
+            + implQualifiedName(elementElement)
+            + ".FACTORY, decoded)";
+      }
+      if (isString(type)) {
+        return "(java.lang.String) " + value;
+      }
+      if (isBoxed(type, "java.lang.Integer")) {
+        return "java.lang.Integer.valueOf(((Number) " + value + ").intValue())";
+      }
+      if (isBoxed(type, "java.lang.Long")) {
+        return "java.lang.Long.valueOf(" + longExpression(value) + ")";
+      }
+      if (isBoxed(type, "java.lang.Short")) {
+        return "java.lang.Short.valueOf(((Number) " + value + ").shortValue())";
+      }
+      if (isBoxed(type, "java.lang.Byte")) {
+        return "java.lang.Byte.valueOf(((Number) " + value + ").byteValue())";
+      }
+      if (isBoxed(type, "java.lang.Double")) {
+        return "java.lang.Double.valueOf(((Number) " + value + ").doubleValue())";
+      }
+      if (isBoxed(type, "java.lang.Float")) {
+        return "java.lang.Float.valueOf(((Number) " + value + ").floatValue())";
+      }
+      if (isBoxed(type, "java.lang.Character")) {
+        return "java.lang.Character.valueOf(java.lang.String.valueOf(" + value + ").charAt(0))";
+      }
+      if (isBoxed(type, "java.lang.Boolean")) {
+        return "java.lang.Boolean.valueOf(java.lang.Boolean.TRUE.equals(" + value + "))";
+      }
+    }
+    return "(" + type + ") " + value;
+  }
+
+  private String decodeKeyExpression(TypeMirror type) {
+    if (type == null) {
+      return "(java.lang.Object) entry.getKey()";
+    }
+    if (isString(type)) {
+      return "entry.getKey()";
+    }
+    if (isEnum(type)) {
+      return "(" + type + ") " + type + ".values()[java.lang.Integer.parseInt(entry.getKey())]";
+    }
+    if (isDate(type)) {
+      return "new java.util.Date(java.lang.Long.parseLong(entry.getKey()))";
+    }
+    if (type.getKind().isPrimitive() || type.getKind() == TypeKind.DECLARED) {
+      String boxed;
+      switch (type.getKind()) {
+        case INT:
+        case BYTE:
+        case SHORT:
+        case LONG:
+        case FLOAT:
+        case DOUBLE:
+        case CHAR:
+        case BOOLEAN:
+          boxed = boxedName(type.getKind());
+          break;
+        default:
+          boxed = type.toString();
+          break;
+      }
+      if (boxed != null) {
+        if ("java.lang.Character".equals(boxed)) {
+          return "java.lang.Character.valueOf(entry.getKey().charAt(0))";
+        }
+        if ("java.lang.Boolean".equals(boxed)) {
+          return "java.lang.Boolean.valueOf(entry.getKey())";
+        }
+        return boxed + ".valueOf(entry.getKey())";
+      }
+    }
+    return "(" + type + ") entry.getKey()";
+  }
+
+  private String boxedName(TypeKind kind) {
+    switch (kind) {
+      case INT:
+        return "java.lang.Integer";
+      case BYTE:
+        return "java.lang.Byte";
+      case SHORT:
+        return "java.lang.Short";
+      case LONG:
+        return "java.lang.Long";
+      case FLOAT:
+        return "java.lang.Float";
+      case DOUBLE:
+        return "java.lang.Double";
+      case CHAR:
+        return "java.lang.Character";
+      case BOOLEAN:
+        return "java.lang.Boolean";
+      default:
+        return null;
+    }
+  }
+
+  private boolean isProxy(TypeElement type) {
+    return hasAnnotation(type, PROXY_FOR) || hasAnnotation(type, PROXY_FOR_NAME);
+  }
+
+  private boolean isSubtype(TypeElement type, String superType) {
+    TypeElement target = elements.getTypeElement(superType);
+    return target != null
+        && types.isAssignable(types.erasure(type.asType()), types.erasure(target.asType()));
+  }
+
+  private boolean isListOfProxy(TypeMirror type) {
+    if (type.getKind() != TypeKind.DECLARED) {
+      return false;
+    }
+    DeclaredType declared = (DeclaredType) type;
+    TypeElement element = (TypeElement) declared.asElement();
+    String name = element.getQualifiedName().toString();
+    if (!"java.util.List".equals(name) && !"java.util.Set".equals(name)) {
+      return false;
+    }
+    if (declared.getTypeArguments().isEmpty()) {
+      return false;
+    }
+    TypeMirror argument = declared.getTypeArguments().get(0);
+    if (argument.getKind() != TypeKind.DECLARED) {
+      return false;
+    }
+    return isProxy((TypeElement) ((DeclaredType) argument).asElement());
+  }
+
+  private boolean isVoid(TypeMirror type) {
+    return type.getKind() == TypeKind.DECLARED
+        && ((TypeElement) ((DeclaredType) type).asElement())
+            .getQualifiedName()
+            .contentEquals("java.lang.Void");
+  }
+
+  private boolean isString(TypeMirror type) {
+    return type.getKind() == TypeKind.DECLARED
+        && ((TypeElement) ((DeclaredType) type).asElement())
+            .getQualifiedName()
+            .contentEquals("java.lang.String");
+  }
+
+  private boolean isEnum(TypeMirror type) {
+    return type.getKind() == TypeKind.DECLARED
+        && ((TypeElement) ((DeclaredType) type).asElement()).getKind() == ElementKind.ENUM;
+  }
+
+  private boolean isDate(TypeMirror type) {
+    return type.getKind() == TypeKind.DECLARED
+        && ((TypeElement) ((DeclaredType) type).asElement())
+            .getQualifiedName()
+            .contentEquals("java.util.Date");
+  }
+
+  private boolean isMap(TypeMirror type) {
+    return type.getKind() == TypeKind.DECLARED
+        && ((TypeElement) ((DeclaredType) type).asElement())
+            .getQualifiedName()
+            .contentEquals("java.util.Map");
+  }
+
+  private boolean isListOrSet(TypeMirror type) {
+    return isList(type) || isSet(type);
+  }
+
+  private boolean isList(TypeMirror type) {
+    if (type.getKind() != TypeKind.DECLARED) {
+      return false;
+    }
+    String name = ((TypeElement) ((DeclaredType) type).asElement()).getQualifiedName().toString();
+    return "java.util.List".equals(name) || "java.util.Collection".equals(name);
+  }
+
+  private boolean isSet(TypeMirror type) {
+    if (type.getKind() != TypeKind.DECLARED) {
+      return false;
+    }
+    String name = ((TypeElement) ((DeclaredType) type).asElement()).getQualifiedName().toString();
+    return "java.util.Set".equals(name);
+  }
+
+  private TypeMirror containerElementType(TypeMirror type) {
+    if (type.getKind() != TypeKind.DECLARED) {
+      return null;
+    }
+    return typeArgument((DeclaredType) type, 0);
+  }
+
+  private boolean isBoxed(TypeMirror type, String name) {
+    return type.getKind() == TypeKind.DECLARED
+        && ((TypeElement) ((DeclaredType) type).asElement()).getQualifiedName().contentEquals(name);
+  }
+
+  private TypeMirror typeArgument(DeclaredType type, int index) {
+    List<? extends TypeMirror> arguments = type.getTypeArguments();
+    return index < arguments.size() ? arguments.get(index) : null;
+  }
+
+  private boolean hasAnnotation(TypeElement type, String annotationName) {
+    for (AnnotationMirror mirror : type.getAnnotationMirrors()) {
+      TypeElement annotation = (TypeElement) mirror.getAnnotationType().asElement();
+      if (annotation.getQualifiedName().contentEquals(annotationName)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private String typeToken(String binaryName) {
+    try {
+      byte[] digest =
+          MessageDigest.getInstance("SHA-1").digest(binaryName.getBytes(StandardCharsets.UTF_8));
+      return gwtBase64(digest);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private String binaryName(TypeElement type) {
+    return elements.getBinaryName(type).toString();
+  }
+
+  private String packageName(TypeElement type) {
+    PackageElement packageElement = elements.getPackageOf(type);
+    return packageElement.isUnnamed() ? "" : packageElement.getQualifiedName().toString();
+  }
+
+  private String implName(TypeElement type) {
+    return flattenedName(type) + "_RfImpl";
+  }
+
+  private String implQualifiedName(TypeElement type) {
+    String packageName = packageName(type);
+    return packageName.isEmpty() ? implName(type) : packageName + "." + implName(type);
+  }
+
+  private String contextImplName(TypeElement type) {
+    return flattenedName(type) + "_RfContextImpl";
+  }
+
+  private String flattenedName(TypeElement type) {
+    List<String> parts = new ArrayList<>();
+    Element current = type;
+    while (current instanceof TypeElement) {
+      parts.add(0, current.getSimpleName().toString());
+      current = current.getEnclosingElement();
+    }
+    return String.join("_", parts);
+  }
+
+  private static String decapitalize(String value) {
+    if (value.isEmpty()) {
+      return value;
+    }
+    return Character.toLowerCase(value.charAt(0)) + value.substring(1);
+  }
+
+  private void writeSource(
+      String packageName, String className, StringBuilder source, Element origin) {
+    try {
+      JavaFileObject file =
+          processingEnv
+              .getFiler()
+              .createSourceFile(
+                  packageName.isEmpty() ? className : packageName + "." + className, origin);
+      try (Writer writer = file.openWriter()) {
+        writer.write(source.toString());
+      }
+    } catch (IOException e) {
+      processingEnv
+          .getMessager()
+          .printMessage(
+              Diagnostic.Kind.ERROR,
+              "Could not write " + className + ": " + e.getMessage(),
+              origin);
+    }
+  }
+
+  private void writeServiceFile(TypeElement factory, String implName) {
+    try {
+      Filer filer = processingEnv.getFiler();
+      FileObject resource =
+          filer.createResource(
+              StandardLocation.CLASS_OUTPUT,
+              "",
+              "META-INF/services/" + binaryName(factory),
+              factory);
+      try (Writer writer = resource.openWriter()) {
+        writer.write(
+            packageName(factory).isEmpty() ? implName : packageName(factory) + "." + implName);
+        writer.write("\n");
+      }
+    } catch (IOException e) {
+      processingEnv
+          .getMessager()
+          .printMessage(
+              Diagnostic.Kind.WARNING,
+              "Could not write GWT.create service file for "
+                  + binaryName(factory)
+                  + ": "
+                  + e.getMessage(),
+              factory);
+    }
+  }
+
+  private static final class Property {
+    final String name;
+    String getterName;
+    String setterName;
+    TypeMirror type;
+
+    Property(String name) {
+      this.name = name;
+    }
+
+    boolean writable() {
+      return setterName != null;
+    }
+  }
+}

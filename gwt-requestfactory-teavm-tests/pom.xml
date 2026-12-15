@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.instanto</groupId>
+    <artifactId>teavm-compat</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>gwt-requestfactory-teavm-tests</artifactId>
+  <name>RequestFactory TeaVM browser tests</name>
+  <description>TeaVM client compiled to JavaScript talking to a stock RequestFactoryServlet</description>
+
+  <properties>
+    <teavm.junit.js.runner>browser-chrome</teavm.junit.js.runner>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.instanto</groupId>
+      <artifactId>gwt-requestfactory-sample-shared</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.instanto</groupId>
+      <artifactId>gwt-requestfactory-expenses-sample</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.instanto</groupId>
+      <artifactId>gwt-requestfactory-client</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.instanto</groupId>
+      <artifactId>gwt-requestfactory-browser</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.instanto</groupId>
+      <artifactId>gwt-requestfactory-editor-fixture</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.instanto</groupId>
+      <artifactId>elemental2-compat</artifactId>
+      <version>${elemental2.compat.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.instanto</groupId>
+      <artifactId>gwt-user-compat</artifactId>
+      <version>${gwt.user.compat.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>javax.validation</groupId>
+      <artifactId>validation-api</artifactId>
+      <version>2.0.1.Final</version>
+    </dependency>
+
+    <dependency>
+      <groupId>io.instanto</groupId>
+      <artifactId>gwt-requestfactory-browser-server</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+
+    <dependency>
+      <groupId>junit</groupId>
+      <artifactId>junit</artifactId>
+      <version>4.13.2</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.teavm</groupId>
+      <artifactId>teavm-junit</artifactId>
+      <version>${teavm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.jetty</groupId>
+      <artifactId>jetty-server</artifactId>
+      <version>12.1.10</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.teavm</groupId>
+      <artifactId>teavm-classlib</artifactId>
+      <version>${teavm.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-server</artifactId><version>${legacy.jetty.version}</version></dependency>
+      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-servlet</artifactId><version>${legacy.jetty.version}</version></dependency>
+      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-servlets</artifactId><version>${legacy.jetty.version}</version></dependency>
+      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-security</artifactId><version>${legacy.jetty.version}</version></dependency>
+      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-http</artifactId><version>${legacy.jetty.version}</version></dependency>
+      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-io</artifactId><version>${legacy.jetty.version}</version></dependency>
+      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-util</artifactId><version>${legacy.jetty.version}</version></dependency>
+      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-util-ajax</artifactId><version>${legacy.jetty.version}</version></dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <includes>
+            <include>**/RequestFactoryBrowserSuite.java</include>
+          </includes>
+          <systemPropertyVariables>
+            <teavm.junit.target>${project.build.directory}/teavm-tests</teavm.junit.target>
+            <teavm.junit.js.runner>${teavm.junit.js.runner}</teavm.junit.js.runner>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

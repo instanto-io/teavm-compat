@@ -44,6 +44,8 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-09-07T16:00:00Z</project.build.outputTimestamp>
     <gwt.version>2.13.1</gwt.version>
+    <junit.jupiter.version>5.11.4</junit.jupiter.version>
+    <legacy.jetty.version>9.4.58.v20250814</legacy.jetty.version>
     <elemental2.version>1.4.0</elemental2.version>
     <jsinterop.annotations.version>2.0.2</jsinterop.annotations.version>
     <jsinterop.base.version>1.2.0</jsinterop.base.version>
@@ -69,6 +71,25 @@
     <module>jsinterop-base-compat</module>
     <module>elemental2-compat</module>
     <module>gwt-modular-services-compat</module>
+    <module>gwt-autobean-compat</module>
+    <module>gwt-rpc-core</module>
+    <module>gwt-rpc-codegen</module>
+    <module>gwt-rpc-browser</module>
+    <module>gwt-rpc-fixture</module>
+    <module>gwt-requestfactory-compat</module>
+    <module>gwt-requestfactory-client</module>
+    <module>gwt-requestfactory-browser</module>
+    <module>gwt-requestfactory-codegen</module>
+    <module>gwt-requestfactory-editor</module>
+    <module>gwt-requestfactory-editor-codegen</module>
+    <module>gwt-requestfactory-sample-shared</module>
+    <module>gwt-requestfactory-expenses-sample</module>
+    <module>gwt-requestfactory-fixture</module>
+    <module>gwt-requestfactory-editor-fixture</module>
+    <module>gwt-requestfactory-browser-server</module>
+    <module>gwt-requestfactory-teavm-tests</module>
+    <module>gwt-requestfactory-demo</module>
+    <module>gwt-requestfactory-dynatable-demo</module>
     <module>gwt-user-compat</module>
     <module>gwt-api</module>
     <module>gwt-user-compat-tests</module>
