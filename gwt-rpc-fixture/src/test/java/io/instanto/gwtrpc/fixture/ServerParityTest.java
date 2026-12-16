@@ -22,13 +22,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.zip.GZIPInputStream;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Sends the same request bytes to GWT's stock {@code RemoteServiceServlet} and to the generated
  * {@code GwtRpcServlet} and requires the same answer: status, content type, content encoding and
  * body, byte for byte. The stock servlet is the specification; any difference here is a bug in the
  * generated server.
+ *
+ * <p>With {@code -Dgwtrpc.recordStock=<directory>} the stock answers are also written out for other
+ * hosts to replay; see {@link StockRecording}.
  */
 class ServerParityTest {
 
@@ -38,6 +44,16 @@ class ServerParityTest {
   private static final String LIST = "java.util.List";
 
   private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+  @BeforeEach
+  void name(TestInfo info) {
+    StockRecording.test(info.getTestMethod().map(method -> method.getName()).orElse("?"));
+  }
+
+  @AfterAll
+  static void writeRecording() {
+    StockRecording.write();
+  }
 
   // ---------------------------------------------------------------------
   // Successful calls
@@ -333,6 +349,7 @@ class ServerParityTest {
     if (sameBody) {
       assertEquals(stock, generated);
     } else {
+      StockRecording.looseBody();
       assertEquals(stock.status, generated.status, generated.body);
       assertEquals(stock.contentType, generated.contentType);
       assertEquals(
@@ -370,12 +387,32 @@ class ServerParityTest {
           bytes = gzip.readAllBytes();
         }
       }
-      return new Answer(
-          response.statusCode(),
-          response.headers().firstValue("Content-Type").orElse(null),
-          encoding,
-          response.headers().firstValue("Content-Disposition").orElse(null),
-          new String(bytes, StandardCharsets.UTF_8));
+      Answer answer =
+          new Answer(
+              response.statusCode(),
+              response.headers().firstValue("Content-Type").orElse(null),
+              encoding,
+              response.headers().firstValue("Content-Disposition").orElse(null),
+              new String(bytes, StandardCharsets.UTF_8));
+      if (FixtureServers.STOCK.equals(implementation)) {
+        Map<String, String> sent = new LinkedHashMap<>();
+        headers.forEach(
+            (name, value) -> {
+              if (value != null) {
+                sent.put(name, value);
+              }
+            });
+        StockRecording.record(
+            path,
+            sent,
+            body,
+            answer.status,
+            answer.contentType,
+            answer.encoding,
+            answer.disposition,
+            answer.body);
+      }
+      return answer;
     } catch (IOException e) {
       throw new IllegalStateException(e);
     } catch (InterruptedException e) {
