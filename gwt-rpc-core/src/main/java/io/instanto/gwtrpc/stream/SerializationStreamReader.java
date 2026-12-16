@@ -14,27 +14,43 @@ import java.util.List;
  */
 public final class SerializationStreamReader {
 
-  private final ResponsePayload payload;
+  private final StreamPayload payload;
   private final SerializationRegistry registry;
+  private final ReadGuard guard;
   private final List<String> values;
   private final List<String> strings;
   private final List<Object> decodedObjects = new ArrayList<>();
   private int cursor;
 
-  public SerializationStreamReader(ResponsePayload payload, SerializationRegistry registry) {
+  public SerializationStreamReader(StreamPayload payload, SerializationRegistry registry) {
+    this(payload, registry, null);
+  }
+
+  /**
+   * Creates a reader that asks {@code guard} before instantiating each object. A server uses this
+   * to apply the serialization policy to every type a request names.
+   */
+  public SerializationStreamReader(
+      StreamPayload payload, SerializationRegistry registry, ReadGuard guard) {
     this.payload = payload;
     this.registry = registry;
+    this.guard = guard;
     this.values = payload.values();
     this.strings = payload.strings();
     this.cursor = values.size();
   }
 
-  public ResponsePayload payload() {
+  public StreamPayload payload() {
     return payload;
   }
 
   public SerializationRegistry registry() {
     return registry;
+  }
+
+  /** Number of unread value tokens. */
+  public int remaining() {
+    return cursor;
   }
 
   /** True while unread values remain. */
@@ -131,6 +147,9 @@ public final class SerializationStreamReader {
     if (serializer == null) {
       throw new SerializationException(
           "No GWT-RPC serializer registered for type signature '" + typeSignature + "'");
+    }
+    if (guard != null) {
+      guard.checkRead(typeSignature, serializer);
     }
 
     // Reserve the index before reading fields so self-references resolve the

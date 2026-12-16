@@ -2,6 +2,7 @@ package io.instanto.gwtrpc.stream;
 
 import io.instanto.gwtrpc.SerializationException;
 import io.instanto.gwtrpc.policy.SerializationPolicy;
+import io.instanto.gwtrpc.policy.TypePolicy;
 import io.instanto.gwtrpc.serializer.SerializationRegistry;
 import io.instanto.gwtrpc.serializer.TypeSerializer;
 import java.util.ArrayList;
@@ -10,10 +11,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Builds the request body of a GWT-RPC v7 call.
+ * Builds the request body of a GWT-RPC v7 call, or, created with {@link #forResponse}, the body of
+ * a server response.
  *
  * <p>The writer is deliberately independent of GWT and Verrai. It appends tokens in wire order and
- * finalizes a {@code 7|0|stringCount|...} payload.
+ * finalizes a {@code 7|0|stringCount|...} request or a {@code //OK[...]} / {@code //EX[...]}
+ * response. Serializers write values the same way in both directions; only the envelope, the long
+ * encoding and the source of type signatures differ.
  *
  * <p>Typical generated code:
  *
@@ -29,10 +33,18 @@ public final class SerializationStreamWriter {
 
   public static final int VERSION = 7;
 
+  /** Elements per response array literal before GWT splits it with {@code concat}. */
+  static final int MAXIMUM_ARRAY_LENGTH = 1 << 15;
+
+  /** Longest response string literal before GWT splits it with {@code +}. */
+  static final int MAXIMUM_STRING_NODE_LENGTH = 0xFFFF;
+
   private final SerializationPolicy policy;
   private final SerializationRegistry registry;
+  private final boolean response;
 
   private final StringBuilder payload = new StringBuilder();
+  private final List<String> tokens = new ArrayList<>();
   private final List<String> stringTable = new ArrayList<>();
   private final Map<String, Integer> stringIndexes = new HashMap<>();
   private final List<Object> objects = new ArrayList<>();
@@ -41,8 +53,38 @@ public final class SerializationStreamWriter {
   private boolean prepared;
 
   public SerializationStreamWriter(SerializationPolicy policy, SerializationRegistry registry) {
+    this(policy, registry, false);
+  }
+
+  private SerializationStreamWriter(
+      SerializationPolicy policy, SerializationRegistry registry, boolean response) {
     this.policy = policy;
     this.registry = registry;
+    this.response = response;
+    this.prepared = response;
+  }
+
+  /**
+   * Creates a writer for a server response, the counterpart of GWT's {@code
+   * ServerSerializationStreamWriter}.
+   *
+   * <p>With a policy, every object written must be instantiable on the client according to the
+   * policy, and its type signature is the class name with the serializer's CRC (or the policy's,
+   * for a serializer that declares none). With {@code null}, as GWT's server does for a request it
+   * could not read, every serializer must declare its own signature.
+   *
+   * @param flags the flags of the request being answered
+   */
+  public static SerializationStreamWriter forResponse(
+      SerializationPolicy policy, SerializationRegistry registry, int flags) {
+    SerializationStreamWriter writer = new SerializationStreamWriter(policy, registry, true);
+    writer.flags = flags;
+    return writer;
+  }
+
+  /** True for a writer made by {@link #forResponse}. */
+  public boolean isResponse() {
+    return response;
   }
 
   public SerializationPolicy policy() {
@@ -60,6 +102,9 @@ public final class SerializationStreamWriter {
    * @param strongName the serialization policy strong name of the deployed service
    */
   public void prepareToWrite(String moduleBaseUrl, String strongName) {
+    if (response) {
+      throw new IllegalStateException("A response writer has no request header");
+    }
     payload.setLength(0);
     stringTable.clear();
     stringIndexes.clear();
@@ -90,6 +135,9 @@ public final class SerializationStreamWriter {
   /** Finalizes the request body. */
   public String finish() {
     checkPrepared();
+    if (response) {
+      throw new IllegalStateException("Use finishResponse() for a response writer");
+    }
     StringBuilder out = new StringBuilder(payload.length() + stringTable.size() * 16 + 64);
     out.append(VERSION).append('|');
     out.append(flags).append('|');
@@ -127,7 +175,8 @@ public final class SerializationStreamWriter {
   }
 
   public void writeLong(long value) {
-    append(longToBase64(value));
+    // A response is a JavaScript/JSON array, where GWT quotes the base64 digits.
+    append(response ? '"' + longToBase64(value) + '"' : longToBase64(value));
   }
 
   public void writeShort(short value) {
@@ -167,7 +216,7 @@ public final class SerializationStreamWriter {
               + registry.typeNameForObject(value)
               + ")");
     }
-    writeString(policy.encodedTypeSignature(serializer.typeName()));
+    writeString(typeSignature(serializer, value));
     serializer.serialize(this, value);
   }
 
@@ -191,8 +240,63 @@ public final class SerializationStreamWriter {
     }
     objects.add(value);
 
-    writeString(policy.encodedTypeSignature(serializer.typeName()));
+    writeString(typeSignature(serializer, value));
     serializer.serialize(this, value);
+  }
+
+  /**
+   * Finalizes a response: {@code //OK[...]} for a return value, {@code //EX[...]} for a thrown
+   * exception. The payload is reversed so that the JavaScript client can pop values, and the string
+   * table is escaped exactly as GWT's server escapes it.
+   */
+  public String finishResponse(boolean success) {
+    if (!response) {
+      throw new IllegalStateException("Use finish() for a request writer");
+    }
+    LengthConstrainedArray stream = new LengthConstrainedArray();
+    for (int i = tokens.size() - 1; i >= 0; i--) {
+      stream.add(tokens.get(i));
+    }
+    LengthConstrainedArray table = new LengthConstrainedArray();
+    for (String value : stringTable) {
+      table.add(escapeResponseString(value));
+    }
+    stream.add(table.toString());
+    stream.add(String.valueOf(flags));
+    stream.add(String.valueOf(VERSION));
+    return (success ? ResponsePayload.OK_PREFIX : ResponsePayload.EX_PREFIX) + stream;
+  }
+
+  private String typeSignature(TypeSerializer<?> serializer, Object instance) {
+    String typeName = serializer.typeName();
+    if (!response) {
+      return policy.encodedTypeSignature(typeName);
+    }
+    String signature = serializer.serializationSignature();
+    if (policy == null) {
+      if (signature == null) {
+        throw new SerializationException(
+            "No serialization policy and no built-in type signature for " + typeName);
+      }
+      return typeName + "/" + signature;
+    }
+    TypePolicy entry = policy.type(typeName);
+    if (entry == null || !entry.instantiable()) {
+      throw new SerializationException(
+          "Type '"
+              + typeName
+              + "' was not included in the set of types which can be serialized by this"
+              + " SerializationPolicy or its Class object could not be loaded. For security"
+              + " purposes, this type will not be serialized.: instance = "
+              + instance);
+    }
+    if ((flags & RequestPayload.FLAG_ELIDE_TYPE_NAMES) != 0) {
+      return entry.typeId();
+    }
+    if (signature == null) {
+      signature = entry.signature();
+    }
+    return signature == null ? typeName : typeName + "/" + signature;
   }
 
   public int flags() {
@@ -205,7 +309,11 @@ public final class SerializationStreamWriter {
 
   private void append(String token) {
     checkPrepared();
-    payload.append(token).append('|');
+    if (response) {
+      tokens.add(token);
+    } else {
+      payload.append(token).append('|');
+    }
   }
 
   private int addString(String value) {
@@ -315,6 +423,129 @@ public final class SerializationStreamWriter {
       out.append((char) ch);
     }
     return haveNonZero;
+  }
+
+  /**
+   * Quotes a string for a response's string table, as GWT's {@code
+   * ServerSerializationStreamWriter.escapeString} does: a JavaScript string literal with
+   * HTML-sniffing, control, format and line separator characters escaped, split into {@code
+   * "..."+"..."} nodes of at most 64K characters.
+   */
+  public static String escapeResponseString(String value) {
+    int length = value.length();
+    StringBuilder out = new StringBuilder(Math.max(length, 16) * 2);
+    out.append('"');
+    int i = 0;
+    while (i < length) {
+      int maxSegment = out.length() + MAXIMUM_STRING_NODE_LENGTH - 5;
+      while (i < length && out.length() < maxSegment) {
+        char ch = value.charAt(i++);
+        if (needsResponseEscape(ch)) {
+          out.append('\\');
+          char shortForm = shortEscape(ch);
+          if (shortForm != 0) {
+            out.append(shortForm);
+          } else {
+            out.append('u').append(hex4(ch));
+          }
+        } else {
+          out.append(ch);
+        }
+      }
+      if (i < length) {
+        out.append("\"+\"");
+      }
+    }
+    out.append('"');
+    return out.toString();
+  }
+
+  private static char shortEscape(char ch) {
+    switch (ch) {
+      case '\b':
+        return 'b';
+      case '\t':
+        return 't';
+      case '\n':
+        return 'n';
+      case '\f':
+        return 'f';
+      case '\r':
+        return 'r';
+      case '\\':
+        return '\\';
+      case '"':
+        return '"';
+      default:
+        return 0;
+    }
+  }
+
+  private static boolean needsResponseEscape(char ch) {
+    switch (ch) {
+      case ' ':
+        return false;
+      case '"':
+      case '\\':
+      case '\u2011':
+      case '\'':
+      case '&':
+      case '<':
+      case '=':
+      case '>':
+        return true;
+      default:
+        if (ch < ' ') {
+          return true;
+        }
+        switch (Character.getType(ch)) {
+          case Character.COMBINING_SPACING_MARK:
+          case Character.ENCLOSING_MARK:
+          case Character.NON_SPACING_MARK:
+          case Character.UNASSIGNED:
+          case Character.PRIVATE_USE:
+          case Character.SPACE_SEPARATOR:
+          case Character.CONTROL:
+          case Character.LINE_SEPARATOR:
+          case Character.FORMAT:
+          case Character.PARAGRAPH_SEPARATOR:
+          case Character.SURROGATE:
+            return true;
+          default:
+            return false;
+        }
+    }
+  }
+
+  /**
+   * An array literal that becomes {@code [a].concat([b],[c])} past {@link #MAXIMUM_ARRAY_LENGTH}
+   * elements, a workaround GWT keeps for old JavaScript engines.
+   */
+  private static final class LengthConstrainedArray {
+    private final StringBuilder buffer = new StringBuilder();
+    private int count;
+    private int total;
+    private boolean needsComma;
+
+    void add(String token) {
+      total++;
+      if (count++ == MAXIMUM_ARRAY_LENGTH) {
+        buffer.append(total == MAXIMUM_ARRAY_LENGTH + 1 ? "].concat([" : "],[");
+        count = 0;
+        needsComma = false;
+      }
+      if (needsComma) {
+        buffer.append(',');
+      } else {
+        needsComma = true;
+      }
+      buffer.append(token);
+    }
+
+    @Override
+    public String toString() {
+      return "[" + buffer + (total > MAXIMUM_ARRAY_LENGTH ? "])" : "]");
+    }
   }
 
   private static String hex4(char ch) {
