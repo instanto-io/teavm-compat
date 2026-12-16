@@ -13,7 +13,7 @@ import java.util.List;
  * the reader can interpret longs, doubles and plain numbers exactly where the serializer expects
  * them.
  */
-public final class ResponsePayload {
+public final class ResponsePayload implements StreamPayload {
 
   public static final String OK_PREFIX = "//OK";
   public static final String EX_PREFIX = "//EX";
@@ -85,18 +85,22 @@ public final class ResponsePayload {
     return raw;
   }
 
+  @Override
   public List<String> values() {
     return values;
   }
 
+  @Override
   public List<String> strings() {
     return strings;
   }
 
+  @Override
   public int flags() {
     return flags;
   }
 
+  @Override
   public int version() {
     return version;
   }

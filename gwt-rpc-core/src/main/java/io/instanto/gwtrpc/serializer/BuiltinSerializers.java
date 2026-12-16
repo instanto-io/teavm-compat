@@ -58,6 +58,13 @@ public final class BuiltinSerializers {
     registry.register(new HashMapSerializer());
     registry.register(new LinkedHashMapSerializer());
     registry.register(new TreeMapSerializer());
+
+    // Server failures
+    registry.register(
+        new ThrowableSerializer<>(
+            io.instanto.gwtrpc.IncompatibleRemoteServiceException.TYPE_NAME,
+            io.instanto.gwtrpc.IncompatibleRemoteServiceException::new,
+            io.instanto.gwtrpc.IncompatibleRemoteServiceException.SIGNATURE));
   }
 
   // ---------------------------------------------------------------------
@@ -531,14 +538,28 @@ public final class BuiltinSerializers {
     }
 
     private final ArrayFactory factory;
+    private final String signature;
 
     public ObjectArraySerializer() {
       this("[Ljava.lang.Object;", Object[]::new);
     }
 
     public ObjectArraySerializer(String typeName, ArrayFactory factory) {
+      this(typeName, factory, null);
+    }
+
+    /**
+     * @param signature the GWT serialization signature, or {@code null}
+     */
+    public ObjectArraySerializer(String typeName, ArrayFactory factory, String signature) {
       super(typeName);
       this.factory = factory;
+      this.signature = signature;
+    }
+
+    @Override
+    public String serializationSignature() {
+      return signature;
     }
 
     @Override
