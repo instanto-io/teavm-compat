@@ -1042,10 +1042,14 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
       if (isString(type)) {
         return "reader.readString()";
       }
-      // Generated serializers are not generic. Cast to the erased type so a
-      // field declared as T or List<T> still compiles; the JVM/TeaVM field is
-      // erased the same way.
-      return "(" + types.erasure(type) + ") reader.readObject()";
+      // Generated serializers are not generic, so read as the erased type: a
+      // field declared as T or List<T> still compiles. The reader checks the
+      // type itself, because TeaVM's JavaScript output does not check casts.
+      return "reader.readObject("
+          + types.erasure(type)
+          + ".class, \""
+          + javaString(type.toString())
+          + "\")";
     }
 
     private static String primitiveWriter(TypeKind kind) {

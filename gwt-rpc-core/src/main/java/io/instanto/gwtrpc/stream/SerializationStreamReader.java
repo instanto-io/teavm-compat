@@ -162,6 +162,29 @@ public final class SerializationStreamReader {
     return instance;
   }
 
+  /**
+   * Reads an object that must be an instance of {@code expected}, as generated code does for every
+   * parameter, field and return value. The check is made here, not left to a cast: TeaVM's
+   * JavaScript output does not check casts, so a request carrying the wrong type would otherwise
+   * reach the service. The message is GWT's.
+   *
+   * @param declared the declared type as source names it, such as {@code
+   *     java.util.List<java.lang.String>}
+   */
+  @SuppressWarnings("unchecked")
+  public <T> T readObject(Class<T> expected, String declared) {
+    Object value = readObject();
+    if (value != null && !expected.isInstance(value)) {
+      throw new SerializationException(
+          "Attempt to deserialize an object of type "
+              + value.getClass()
+              + " when an object of type "
+              + declared
+              + " is expected");
+    }
+    return (T) value;
+  }
+
   @SuppressWarnings("unchecked")
   public <T> T readObject(TypeSerializer<T> expected) {
     Object value = readObject();
