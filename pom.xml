@@ -75,6 +75,7 @@
     <module>gwt-rpc-core</module>
     <module>gwt-rpc-codegen</module>
     <module>gwt-rpc-browser</module>
+    <module>gwt-rpc-server</module>
     <module>gwt-rpc-fixture</module>
     <module>gwt-requestfactory-compat</module>
     <module>gwt-requestfactory-client</module>

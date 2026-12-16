@@ -14,27 +14,43 @@ import java.util.List;
  */
 public final class SerializationStreamReader {
 
-  private final ResponsePayload payload;
+  private final StreamPayload payload;
   private final SerializationRegistry registry;
+  private final ReadGuard guard;
   private final List<String> values;
   private final List<String> strings;
   private final List<Object> decodedObjects = new ArrayList<>();
   private int cursor;
 
-  public SerializationStreamReader(ResponsePayload payload, SerializationRegistry registry) {
+  public SerializationStreamReader(StreamPayload payload, SerializationRegistry registry) {
+    this(payload, registry, null);
+  }
+
+  /**
+   * Creates a reader that asks {@code guard} before instantiating each object. A server uses this
+   * to apply the serialization policy to every type a request names.
+   */
+  public SerializationStreamReader(
+      StreamPayload payload, SerializationRegistry registry, ReadGuard guard) {
     this.payload = payload;
     this.registry = registry;
+    this.guard = guard;
     this.values = payload.values();
     this.strings = payload.strings();
     this.cursor = values.size();
   }
 
-  public ResponsePayload payload() {
+  public StreamPayload payload() {
     return payload;
   }
 
   public SerializationRegistry registry() {
     return registry;
+  }
+
+  /** Number of unread value tokens. */
+  public int remaining() {
+    return cursor;
   }
 
   /** True while unread values remain. */
@@ -132,6 +148,9 @@ public final class SerializationStreamReader {
       throw new SerializationException(
           "No GWT-RPC serializer registered for type signature '" + typeSignature + "'");
     }
+    if (guard != null) {
+      guard.checkRead(typeSignature, serializer);
+    }
 
     // Reserve the index before reading fields so self-references resolve the
     // same way they do in GWT's client reader.
@@ -141,6 +160,29 @@ public final class SerializationStreamReader {
     decodedObjects.set(objectIndex, instance);
     readFields(serializer, instance);
     return instance;
+  }
+
+  /**
+   * Reads an object that must be an instance of {@code expected}, as generated code does for every
+   * parameter, field and return value. The check is made here, not left to a cast: TeaVM's
+   * JavaScript output does not check casts, so a request carrying the wrong type would otherwise
+   * reach the service. The message is GWT's.
+   *
+   * @param declared the declared type as source names it, such as {@code
+   *     java.util.List<java.lang.String>}
+   */
+  @SuppressWarnings("unchecked")
+  public <T> T readObject(Class<T> expected, String declared) {
+    Object value = readObject();
+    if (value != null && !expected.isInstance(value)) {
+      throw new SerializationException(
+          "Attempt to deserialize an object of type "
+              + value.getClass()
+              + " when an object of type "
+              + declared
+              + " is expected");
+    }
+    return (T) value;
   }
 
   @SuppressWarnings("unchecked")

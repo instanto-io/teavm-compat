@@ -1,6 +1,8 @@
-# Reflection-free GWT-RPC and RequestFactory servers (plan)
+# Reflection-free GWT-RPC and RequestFactory servers
 
-> Status: plan. Nothing in this document is implemented yet.
+> Status: step 2 (GWT-RPC server on the JVM) is implemented and tested; step 1
+> (Servlet API under TeaVM) has been spiked, see below. Step 3 has been spiked
+> under Node but not yet run in workerd; step 4 is still a plan.
 
 The client stacks in this repository ([GWT-RPC](GWT-RPC.md),
 [RequestFactory](REQUESTFACTORY.md)) talk to the stock GWT servlets
@@ -40,11 +42,24 @@ do not wait for it:
    `HttpServlet`, `Cookie`, the request/response wrappers) with the interfaces
    unchanged. It belongs in this repository because it is an API compatibility
    port, not Worker code.
+
+   *Spike result* (`sarto-edge`, `examples/servlet-spike-worker`): stock 6.1.0
+   compiles once two paths are dealt with. The inherited `HttpServlet.doTrace`
+   reaches `List.parallelStream` and `java.io.CharConversionException`, which
+   the TeaVM classlib lacks; the spike servlet overrides `doTrace`. Message
+   bundles load once a `META-INF/services/java.util.ResourceBundle` entry is
+   present. `doOptions` compiles but answers `Allow: TRACE, OPTIONS` because
+   `getDeclaredMethods` is empty without reflection metadata. These gaps are
+   better closed in the TeaVM classlib (or a `ReflectionPolicy` for the
+   servlet's `doXxx` methods) than by a `jakarta-servlet-compat` copy, so that
+   module is not needed yet. The spike ran under Node; `workerd` and
+   `wrangler dev` were not yet tried.
 2. **GWT-RPC server, developed on the JVM.** Needs only the Servlet API
    interfaces, so it is built and tested on Jetty against the existing
-   fixtures while step 1 proceeds.
+   fixtures while step 1 proceeds. *Done*: see "GWT-RPC server: as built".
 3. **GWT-RPC server on the edge.** Once steps 1 and the `sarto-edge-cf-servlet`
-   build are done: same JAR, deployed to `wrangler dev`.
+   build are done: same JAR, deployed to `wrangler dev`. *Spiked*: see
+   "GWT-RPC server: edge spike".
 4. **RequestFactory server**, same pattern: JVM first, then edge.
 
 Steps 2 and 4 are what prove the "one JAR, two hosts" layout; step 1 is what
@@ -66,6 +81,67 @@ makes the second host possible.
 Tests: run the existing `gwt-rpc-fixture` client tests against the generated
 server as well as the stock one, so the stock servlet acts as the reference
 for every case, including the real deployed GWT 2.8 policy.
+
+### GWT-RPC server: as built
+
+| Piece | Where |
+| --- | --- |
+| Request parsing | `gwt-rpc-core` `stream.RequestPayload`; `SerializationStreamReader` reads any `StreamPayload` (request or response). Unknown version or flags raise `IncompatibleStreamException`. |
+| Response writing | `SerializationStreamWriter.forResponse(...)`: reversed payload, quoted `long`s, bare `NaN`/`Infinity`, `].concat([` array splitting and GWT's exact string escaping. |
+| Protocol core | `gwt-rpc-core` `server.GwtRpcServer.process(body, strongName)`: host-neutral, no Servlet API. Strong-name check, policy lookup, interface and method resolution, parameter reads through a `ReadGuard` (CRC check, `instantiableOnServer`), `//OK`/`//EX`, and the out-of-date `IncompatibleRemoteServiceException`. |
+| Dispatcher | `gwt-rpc-codegen` generates `<Service>_GwtRpcDispatcher implements RpcDispatcher`: a `switch` on `name(paramTypes)`, a direct call, and an `RpcOutcome` that marks whether a thrown exception was declared. |
+| Signatures | Generated serializers carry their CRC32 serialization signature, computed at build time as `SerializabilityUtil` does it. JDK types without a generated serializer use the policy file's signature. |
+| Servlet | `gwt-rpc-server` `servlet.GwtRpcServlet` (jakarta 6.1): content-type and charset checks, `X-GWT-Permutation`, gzip over 256 bytes, `Content-Disposition: attachment`, 500 with GWT's generic message. Policies come from a `SerializationPolicyProvider`; the default reads `<module>/<strongName>.gwt.rpc` from the `ServletContext`. |
+
+Behaviour follows GWT 2.13.1's `RemoteServiceServlet` and `RPC` classes; the
+parity test in `gwt-rpc-fixture` is the reference. The only differences it
+allows are the container's charset parameter on non-200 responses, and the
+wording of two `IncompatibleRemoteServiceException` messages (a wrong
+parameter type and an unknown interface), where the generated server cannot
+name a Java class it never loaded.
+
+Not yet covered:
+
+- elided type names (`FLAG_ELIDE_TYPE_NAMES`) and RPC tokens are implemented
+  but untested, since the fixture clients send neither;
+- an XSRF token is read but not validated;
+- policies with `@FinalFields, true` use the policy's signatures rather than
+  generated ones;
+- a request whose strong name has no policy gets an
+  `IncompatibleRemoteServiceException`; there is no fallback to a legacy
+  policy.
+
+### GWT-RPC server: edge spike
+
+sarto-edge `examples/gwt-rpc-spike-worker` serves the fixture's `EchoService`
+with `GwtRpcServlet` and its generated dispatcher, compiled with TeaVM 0.17 and
+run through `sarto-edge-cf-servlet`. `ServerParityTest` can write what it sends
+to GWT's stock servlet and what that servlet answers
+(`-Dgwtrpc.recordStock=<dir>`, see `StockRecording`). The spike's Node script
+replays those 41 requests against the worker: 40 answers match the stock
+servlet byte for byte, gzip included. The one difference is in the service:
+`EchoService.mix` adds a `float`, which Java rounds to float precision and
+TeaVM's JavaScript backend does not (GWT-compiled JavaScript does not either).
+
+What the spike changed:
+
+- **Checked reads.** TeaVM's JavaScript output does not check casts, so the
+  generated `(List) reader.readObject()` let a `String` reach
+  `EchoService.reverse`. Generated code now calls
+  `reader.readObject(List.class, "java.util.List<java.lang.String>")`, which
+  checks with `Class.isInstance` and fails with GWT's message. This covers
+  parameters, fields and return values, on the JVM as well.
+- **Policies** are read unchanged through `ServletContext.getResourceAsStream`.
+  The Worker adapter serves that from `META-INF/resources/` and builds in the
+  files a JAR lists in `META-INF/sarto-edge/servlet-resources`, because TeaVM
+  embeds resources only by name.
+- **Adapter fixes:** a body the servlet encoded itself (gzip) is passed with
+  `encodeBody: "manual"`, so workerd does not compress it again, and the
+  content type is written as Tomcat and Jetty write it
+  (`application/json;charset=utf-8`).
+
+Not yet checked: workerd itself (the spike runs under Node, so the gzip pass-through is
+untested there) and policies too large to embed in the worker script.
 
 ## RequestFactory server
 
