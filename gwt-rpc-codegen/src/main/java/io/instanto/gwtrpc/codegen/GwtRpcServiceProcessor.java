@@ -2,6 +2,7 @@ package io.instanto.gwtrpc.codegen;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -9,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.CRC32;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
@@ -24,6 +26,7 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.ExecutableType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
@@ -44,6 +47,11 @@ import javax.tools.JavaFileObject;
  * EchoService_GwtRpcSerializers.register(registry);
  * </pre>
  *
+ * <p>It also emits {@code <Service>_GwtRpcDispatcher}, the server half: it reads a request's
+ * parameters, calls the implementation directly and writes the result, so the service can be served
+ * without reflection. Serializers carry the CRC32 type signature GWT's server would compute by
+ * reflection, calculated here from the same fields.
+ *
  * <p>The generator deliberately does not read the serialization policy. The policy supplies type
  * signatures at runtime; code generation only needs the field layout. The policy and the Java
  * classes must therefore belong to the same deployment, exactly as they do for GWT itself.
@@ -57,6 +65,24 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
   private static final String GWT_TRANSIENT = "com.google.gwt.user.client.rpc.GwtTransient";
   private static final String SERIALIZER_PACKAGE = "io.instanto.gwtrpc.serializer";
   private static final String STREAM_PACKAGE = "io.instanto.gwtrpc.stream";
+  private static final String SERVER_PACKAGE = "io.instanto.gwtrpc.server";
+
+  /** Types whose fields GWT leaves out of their serialization signature. */
+  private static final Set<String> SIGNATURE_EXCLUDED_TYPES =
+      Set.of(
+          "java.lang.Boolean",
+          "java.lang.Byte",
+          "java.lang.Character",
+          "java.lang.Double",
+          "java.lang.Exception",
+          "java.lang.Float",
+          "java.lang.Integer",
+          "java.lang.Long",
+          "java.lang.Object",
+          "java.lang.Short",
+          "java.lang.String",
+          "java.lang.Throwable",
+          "junit.framework.AssertionFailedError");
 
   private final Set<String> processedServices = new LinkedHashSet<>();
 
@@ -111,11 +137,7 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
     }
 
     void generate() {
-      for (ExecutableElement method : ElementFilter.methodsIn(service.getEnclosedElements())) {
-        if (method.getModifiers().contains(Modifier.STATIC)
-            || method.getModifiers().contains(Modifier.DEFAULT)) {
-          continue;
-        }
+      for (ExecutableElement method : serviceMethods()) {
         collect(method.getReturnType());
         for (VariableElement parameter : method.getParameters()) {
           collect(parameter.asType());
@@ -131,6 +153,25 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
       writeInstaller();
       writeStub();
       writeAsyncAdapter();
+      writeDispatcher();
+    }
+
+    /** Every abstract method of the service interface, inherited ones included. */
+    private List<ExecutableElement> serviceMethods() {
+      List<ExecutableElement> methods = new ArrayList<>();
+      for (ExecutableElement method : ElementFilter.methodsIn(elements.getAllMembers(service))) {
+        Set<Modifier> modifiers = method.getModifiers();
+        if (!modifiers.contains(Modifier.ABSTRACT) || modifiers.contains(Modifier.STATIC)) {
+          continue;
+        }
+        Element owner = method.getEnclosingElement();
+        if (owner instanceof TypeElement
+            && ((TypeElement) owner).getQualifiedName().contentEquals("java.lang.Object")) {
+          continue;
+        }
+        methods.add(method);
+      }
+      return methods;
     }
 
     // ------------------------------------------------------------------
@@ -315,6 +356,13 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
       out.append("  public String typeName() {\n");
       out.append("    return \"").append(binaryName(type)).append("\";\n");
       out.append("  }\n\n");
+      String signature = signature(type.asType());
+      if (signature != null) {
+        out.append("  @Override\n");
+        out.append("  public String serializationSignature() {\n");
+        out.append("    return \"").append(signature).append("\";\n");
+        out.append("  }\n\n");
+      }
       out.append("  @Override\n");
       out.append("  public ")
           .append(sourceType)
@@ -414,20 +462,23 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
             .append(binary)
             .append("\", ")
             .append(sourceType)
-            .append(".values()));\n");
+            .append(".values(), ")
+            .append(stringLiteral(signature(type.asType())))
+            .append("));\n");
         out.append("    }\n");
       }
       for (Map.Entry<String, ArrayType> entry : objectArrays.entrySet()) {
         String arrayName = entry.getKey();
-        String componentSource = entry.getValue().getComponentType().toString();
         out.append("    if (!registry.knows(\"").append(arrayName).append("\")) {\n");
         out.append("      registry.register(new ")
             .append(SERIALIZER_PACKAGE)
             .append(".BuiltinSerializers.ObjectArraySerializer(\"")
             .append(arrayName)
             .append("\", ")
-            .append(componentSource)
-            .append("[]::new));\n");
+            .append(types.erasure(entry.getValue().getComponentType()))
+            .append("[]::new, ")
+            .append(stringLiteral(signature(entry.getValue())))
+            .append("));\n");
         out.append("    }\n");
       }
       for (TypeElement type : standardExceptions.values()) {
@@ -442,7 +493,9 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
             .append(binary)
             .append("\", message -> new ")
             .append(sourceType)
-            .append("(message)));\n");
+            .append("(message), ")
+            .append(stringLiteral(signature(type.asType())))
+            .append("));\n");
         out.append("    }\n");
       }
       out.append("  }\n");
@@ -745,6 +798,230 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
     }
 
     // ------------------------------------------------------------------
+    // Server dispatcher generation
+    // ------------------------------------------------------------------
+
+    private void writeDispatcher() {
+      String packageName = packageName(service);
+      String className = flattenedSimpleName(service) + "_GwtRpcDispatcher";
+      String serviceSource = service.getQualifiedName().toString();
+      String serializers = flattenedSimpleName(service) + "_GwtRpcSerializers";
+
+      StringBuilder out = new StringBuilder();
+      if (!packageName.isEmpty()) {
+        out.append("package ").append(packageName).append(";\n\n");
+      }
+      out.append("// Generated by gwt-rpc-codegen. Do not edit.\n");
+      out.append("@SuppressWarnings({\"unchecked\", \"rawtypes\"})\n");
+      out.append("public final class ")
+          .append(className)
+          .append(" implements ")
+          .append(SERVER_PACKAGE)
+          .append(".RpcDispatcher {\n\n");
+      out.append("  private final ").append(serviceSource).append(" service;\n\n");
+      out.append("  public ")
+          .append(className)
+          .append("(")
+          .append(serviceSource)
+          .append(" service) {\n");
+      out.append("    if (service == null) {\n");
+      out.append("      throw new NullPointerException(\"service\");\n");
+      out.append("    }\n");
+      out.append("    this.service = service;\n");
+      out.append("  }\n\n");
+      out.append("  @Override\n");
+      out.append("  public String serviceInterface() {\n");
+      out.append("    return \"").append(binaryName(service)).append("\";\n");
+      out.append("  }\n\n");
+      out.append("  @Override\n");
+      out.append("  public void registerSerializers(")
+          .append(SERIALIZER_PACKAGE)
+          .append(".SerializationRegistry registry) {\n");
+      out.append("    ").append(serializers).append(".register(registry);\n");
+      out.append("  }\n\n");
+      out.append("  @Override\n");
+      out.append("  public ")
+          .append(SERVER_PACKAGE)
+          .append(".RpcOutcome invoke(String methodName, String[] parameterTypes, ")
+          .append(STREAM_PACKAGE)
+          .append(".SerializationStreamReader reader) {\n");
+      out.append("    switch (")
+          .append(SERVER_PACKAGE)
+          .append(".RpcDispatcher.key(methodName, parameterTypes)) {\n");
+
+      Set<String> keys = new LinkedHashSet<>();
+      DeclaredType serviceType = (DeclaredType) service.asType();
+      for (ExecutableElement method : serviceMethods()) {
+        StringBuilder key = new StringBuilder(method.getSimpleName()).append('(');
+        List<? extends VariableElement> parameters = method.getParameters();
+        for (int i = 0; i < parameters.size(); i++) {
+          if (i > 0) {
+            key.append(',');
+          }
+          key.append(wireTypeName(parameters.get(i).asType()));
+        }
+        key.append(')');
+        if (!keys.add(key.toString())) {
+          continue;
+        }
+        ExecutableType member = (ExecutableType) types.asMemberOf(serviceType, method);
+        writeDispatchCase(out, method, member, key.toString());
+      }
+
+      out.append("      default:\n");
+      out.append("        return null;\n");
+      out.append("    }\n");
+      out.append("  }\n");
+      out.append("}\n");
+      write(packageName, className, out, service);
+    }
+
+    private void writeDispatchCase(
+        StringBuilder out, ExecutableElement method, ExecutableType member, String key) {
+      String outcome = SERVER_PACKAGE + ".RpcOutcome";
+      List<? extends TypeMirror> parameterTypes = member.getParameterTypes();
+      out.append("      case \"").append(javaString(key)).append("\": {\n");
+      for (int i = 0; i < parameterTypes.size(); i++) {
+        TypeMirror type = parameterTypes.get(i);
+        out.append("        ")
+            .append(types.erasure(type))
+            .append(" arg")
+            .append(i)
+            .append(" = ")
+            .append(readExpression(type))
+            .append(";\n");
+      }
+      StringBuilder call = new StringBuilder("service.").append(method.getSimpleName()).append('(');
+      for (int i = 0; i < parameterTypes.size(); i++) {
+        if (i > 0) {
+          call.append(", ");
+        }
+        call.append("arg").append(i);
+      }
+      call.append(')');
+
+      TypeMirror returnType = member.getReturnType();
+      out.append("        try {\n");
+      if (returnType.getKind() == TypeKind.VOID) {
+        out.append("          ").append(call).append(";\n");
+        out.append("          return ").append(outcome).append(".returnedVoid();\n");
+      } else {
+        out.append("          ")
+            .append(types.erasure(returnType))
+            .append(" result = ")
+            .append(call)
+            .append(";\n");
+        out.append("          return ")
+            .append(outcome)
+            .append(".returned(writer -> ")
+            .append(writeStatement(returnType, "result").replace(";", ""))
+            .append(");\n");
+      }
+      out.append("        } catch (Throwable caught) {\n");
+      out.append("          return ").append(outcome).append(".threw(caught, ");
+      List<? extends TypeMirror> thrown = member.getThrownTypes();
+      if (thrown.isEmpty()) {
+        out.append("false");
+      } else {
+        for (int i = 0; i < thrown.size(); i++) {
+          if (i > 0) {
+            out.append(" || ");
+          }
+          out.append("caught instanceof ").append(types.erasure(thrown.get(i)));
+        }
+      }
+      out.append(");\n");
+      out.append("        }\n");
+      out.append("      }\n");
+    }
+
+    // ------------------------------------------------------------------
+    // Serialization signatures
+    // ------------------------------------------------------------------
+
+    /**
+     * The CRC32 signature GWT's server computes for a type ({@code
+     * SerializabilityUtil.getSerializationSignature}), or {@code null} when it depends on a custom
+     * field serializer this processor does not model. Final fields are left out, which matches a
+     * policy with {@code @FinalFields, false}.
+     */
+    private String signature(TypeMirror type) {
+      CRC32 crc = new CRC32();
+      if (!updateSignature(types.erasure(type), crc)) {
+        return null;
+      }
+      return Long.toString(crc.getValue());
+    }
+
+    private boolean updateSignature(TypeMirror type, CRC32 crc) {
+      updateCrc(crc, wireTypeName(type));
+      if (type.getKind().isPrimitive()) {
+        return true;
+      }
+      if (type.getKind() == TypeKind.ARRAY) {
+        return updateSignature(types.erasure(((ArrayType) type).getComponentType()), crc);
+      }
+      if (type.getKind() != TypeKind.DECLARED) {
+        return false;
+      }
+      TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
+      String binary = binaryName(element);
+      if (SIGNATURE_EXCLUDED_TYPES.contains(binary)) {
+        return true;
+      }
+      if (hasCustomFieldSerializer(binary)) {
+        return false;
+      }
+      if (element.getKind() == ElementKind.ENUM) {
+        for (Element enclosed : element.getEnclosedElements()) {
+          if (enclosed.getKind() == ElementKind.ENUM_CONSTANT) {
+            updateCrc(crc, enclosed.getSimpleName().toString());
+          }
+        }
+        return true;
+      }
+      if (binary.equals("java.lang.Enum")) {
+        return false;
+      }
+      List<VariableElement> fields = new ArrayList<>();
+      for (VariableElement field : ElementFilter.fieldsIn(element.getEnclosedElements())) {
+        Set<Modifier> modifiers = field.getModifiers();
+        if (modifiers.contains(Modifier.STATIC)
+            || modifiers.contains(Modifier.TRANSIENT)
+            || modifiers.contains(Modifier.FINAL)
+            || hasAnnotation(field, GWT_TRANSIENT)) {
+          continue;
+        }
+        fields.add(field);
+      }
+      fields.sort(Comparator.comparing(field -> field.getSimpleName().toString()));
+      for (VariableElement field : fields) {
+        updateCrc(crc, field.getSimpleName().toString());
+        updateCrc(crc, wireTypeName(types.erasure(field.asType())));
+      }
+      TypeMirror superclass = element.getSuperclass();
+      if (superclass.getKind() == TypeKind.DECLARED) {
+        return updateSignature(types.erasure(superclass), crc);
+      }
+      return true;
+    }
+
+    private boolean hasCustomFieldSerializer(String binaryName) {
+      return elements.getTypeElement(binaryName + "_CustomFieldSerializer") != null
+          || elements.getTypeElement(
+                  "com.google.gwt.user.client.rpc.core." + binaryName + "_CustomFieldSerializer")
+              != null;
+    }
+
+    private static void updateCrc(CRC32 crc, String value) {
+      crc.update(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String stringLiteral(String value) {
+      return value == null ? "null" : "\"" + javaString(value) + "\"";
+    }
+
+    // ------------------------------------------------------------------
     // Expressions
     // ------------------------------------------------------------------
 
@@ -765,10 +1042,14 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
       if (isString(type)) {
         return "reader.readString()";
       }
-      // Generated serializers are not generic. Cast to the erased type so a
-      // field declared as T or List<T> still compiles; the JVM/TeaVM field is
-      // erased the same way.
-      return "(" + types.erasure(type) + ") reader.readObject()";
+      // Generated serializers are not generic, so read as the erased type: a
+      // field declared as T or List<T> still compiles. The reader checks the
+      // type itself, because TeaVM's JavaScript output does not check casts.
+      return "reader.readObject("
+          + types.erasure(type)
+          + ".class, \""
+          + javaString(type.toString())
+          + "\")";
     }
 
     private static String primitiveWriter(TypeKind kind) {

@@ -17,10 +17,24 @@ public final class EnumSerializer<T extends Enum<T>> implements TypeSerializer<T
 
   private final String typeName;
   private final T[] constants;
+  private final String signature;
 
   public EnumSerializer(String typeName, T[] constants) {
+    this(typeName, constants, null);
+  }
+
+  /**
+   * @param signature the GWT serialization signature, or {@code null}
+   */
+  public EnumSerializer(String typeName, T[] constants, String signature) {
     this.typeName = typeName;
     this.constants = constants.clone();
+    this.signature = signature;
+  }
+
+  @Override
+  public String serializationSignature() {
+    return signature;
   }
 
   @Override

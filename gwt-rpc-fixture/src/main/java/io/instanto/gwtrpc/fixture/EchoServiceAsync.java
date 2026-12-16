@@ -27,4 +27,23 @@ public interface EchoServiceAsync {
   void box(Box<String> value, AsyncCallback<Box<String>> callback);
 
   void fail(String message, AsyncCallback<Void> callback);
+
+  void mix(
+      boolean z,
+      byte b,
+      char c,
+      short s,
+      int i,
+      long j,
+      float f,
+      double d,
+      AsyncCallback<Double> callback);
+
+  void twice(long value, AsyncCallback<Long> callback);
+
+  void divide(double left, double right, AsyncCallback<Double> callback);
+
+  void touch(String value, AsyncCallback<Void> callback);
+
+  void boom(String message, AsyncCallback<String> callback);
 }

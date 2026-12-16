@@ -137,6 +137,13 @@
               <fileSets><fileSet>
                 <directory>${maven.multiModuleProjectDirectory}</directory>
                 <includes><include>*/target/jacoco.exec</include></includes>
+                <!-- These modules test against stock GWT (gwt-user, gwt-servlet), whose classes
+                     share names with gwt-user-compat's and would not match them in the report. -->
+                <excludes>
+                  <exclude>gwt-api/target/jacoco.exec</exclude>
+                  <exclude>gwt-rpc-*/target/jacoco.exec</exclude>
+                  <exclude>gwt-requestfactory-*/target/jacoco.exec</exclude>
+                </excludes>
               </fileSet></fileSets>
               <destFile>${project.build.directory}/jvm-baseline.exec</destFile>
             </configuration>

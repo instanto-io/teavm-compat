@@ -29,6 +29,19 @@ public final class TestPolicies {
     return policyText(FIXTURE_TYPES, EchoService.class);
   }
 
+  /**
+   * The fixture policy with {@code java.util.ArrayList} allowed only from server to client, so a
+   * request that carries one must be refused.
+   */
+  public static String restrictedPolicyText() {
+    String text = fixturePolicyText();
+    String allowed = "java.util.ArrayList, true, true, true, true, ";
+    if (!text.contains(allowed)) {
+      throw new AssertionError("Fixture policy has no ArrayList line");
+    }
+    return text.replace(allowed, "java.util.ArrayList, true, true, false, false, ");
+  }
+
   public static com.google.gwt.user.server.rpc.SerializationPolicy fixtureServerPolicy() {
     return loadServerPolicy(fixturePolicyText());
   }
