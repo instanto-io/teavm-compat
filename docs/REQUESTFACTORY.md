@@ -141,3 +141,16 @@ The stack is now implemented as sibling modules:
 The original probe proved the envelope shape; the modules above are the full
 stack. Entity proxies and nested graphs are covered by the fixture suite.
 
+
+
+## Client runtime notes
+
+- `RfCodec` encodes scalars like GWT `ValueCodex`: `Long` and `Date` as decimal
+  strings, enums by ordinal, and proxy references by type token.
+- Decoding a proxy reference whose type token has no registered proxy factory
+  throws `IllegalStateException` instead of returning `null`.
+- `Json.stringify` rejects `NaN` and infinities rather than emitting invalid
+  JSON.
+- `XhrRfTransport` and `XhrRequestTransport` accept a timeout and
+  `withCredentials` setting and report aborts, timeouts and network errors to
+  the callback exactly once.

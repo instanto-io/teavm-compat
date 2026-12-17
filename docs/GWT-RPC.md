@@ -34,21 +34,34 @@ application. Covered:
   serializers and polymorphic object references.
 - Strong-name extraction from compiled permutation JavaScript.
 - The `X-GWT-Permutation` header that GWT 2.11+ requires.
-- Real exception responses (declared unchecked exceptions).
+- Real exception responses (declared unchecked exceptions, plus built-in
+  `ThrowableSerializer`s for common JDK exception types).
 - Verrai `Caller` capture through a generated `_VerraiStub` returning a
   `Promise` to `InvocationCapture`.
 
 Not covered yet:
 
-- Generic DTO classes (`Box<T>`).
 - Custom `CustomFieldSerializer` implementations.
-- `EnumMap`, `IdentityHashMap`, `Vector`, `java.sql.*` dates.
+- `EnumMap`, `IdentityHashMap`, `Vector`, `java.sql.*` dates, and other JDK
+  types outside `BuiltinSerializers`; the processor warns when a DTO field uses
+  one. Register a custom `TypeSerializer` for those types.
 - Multi-dimensional primitive arrays.
 - Superclass fields through non-generated JDK classes.
+- DTO final fields under a policy that declares `@FinalFields, true`. The
+  processor follows the GWT default (final fields omitted) and emits a warning
+  for each omitted final field; TeaVM cannot assign final fields without
+  reflection, so such DTOs need a hand-written serializer.
+- Cloud GWT client exception classes (`com.google.gwt.user.client.rpc.*`) in
+  `//EX` responses unless the service declares them or a `ThrowableSerializer`
+  is registered.
 - RequestFactory (a separate protocol; see below).
 - Running the browser transport under TeaVM's test runner.
 - A production Verrai producer that resolves the endpoint configuration and
   injects the `_VerraiStub`.
+
+Response parsing rejects trailing content and malformed envelopes, and wire
+type lookups are fail-closed against the serialization policy (no type-name
+fallback for an unknown CRC signature).
 
 ## Protocol facts that matter
 

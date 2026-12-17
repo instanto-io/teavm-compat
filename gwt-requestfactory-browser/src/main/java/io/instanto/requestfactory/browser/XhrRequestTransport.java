@@ -11,10 +11,19 @@ import io.instanto.requestfactory.client.RfTransport;
 public final class XhrRequestTransport implements RequestTransport {
 
   private final String url;
-  private final XhrRfTransport delegate = new XhrRfTransport();
+  private final XhrRfTransport delegate;
 
   public XhrRequestTransport(String url) {
+    this(url, new XhrRfTransport());
+  }
+
+  public XhrRequestTransport(String url, long timeoutMillis, boolean withCredentials) {
+    this(url, new XhrRfTransport(timeoutMillis, withCredentials));
+  }
+
+  public XhrRequestTransport(String url, XhrRfTransport delegate) {
     this.url = url;
+    this.delegate = delegate;
   }
 
   @Override

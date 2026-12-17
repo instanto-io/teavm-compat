@@ -5,6 +5,7 @@ import io.instanto.gwtrpc.serializer.SerializationRegistry;
 import io.instanto.gwtrpc.stream.ResponsePayload;
 import io.instanto.gwtrpc.stream.SerializationStreamReader;
 import io.instanto.gwtrpc.stream.SerializationStreamWriter;
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -69,13 +70,20 @@ public final class GwtRpcEndpoint {
   }
 
   public String serviceUrl(String relativePath) {
+    if (relativePath == null) {
+      throw new IllegalArgumentException("relativePath is required");
+    }
     if (relativePath.startsWith("http://") || relativePath.startsWith("https://")) {
       return relativePath;
     }
-    if (relativePath.startsWith("/")) {
-      return moduleBaseUrl + relativePath.substring(1);
+    // Resolve like a browser: a relative path joins the module base, a leading slash is
+    // origin-relative, and "." / ".." segments are normalised.
+    try {
+      return URI.create(moduleBaseUrl).resolve(relativePath).toString();
+    } catch (IllegalArgumentException invalid) {
+      throw new IllegalArgumentException(
+          "Invalid GWT-RPC service path '" + relativePath + "'", invalid);
     }
-    return moduleBaseUrl + relativePath;
   }
 
   public RpcHttpRequest httpRequest(String relativePath, SerializationStreamWriter request) {

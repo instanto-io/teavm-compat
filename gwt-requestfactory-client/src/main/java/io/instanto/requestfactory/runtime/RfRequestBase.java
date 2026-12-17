@@ -71,11 +71,10 @@ public class RfRequestBase<T> implements Request<T> {
 
   @Override
   public RequestContext to(Receiver<? super T> receiver) {
+    // Only records the receiver. Sending happens when fire() or RequestContext.fire() is called;
+    // flushing here would submit a partial request before the caller has finished building the
+    // context.
     this.receiver = receiver;
-    if (context == null) {
-      new RfContextBase(runtime, null)
-          .sendBatch(Collections.singletonList(this), Collections.emptyList(), null);
-    }
     return context;
   }
 

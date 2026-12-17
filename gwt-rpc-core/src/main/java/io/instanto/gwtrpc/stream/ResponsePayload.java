@@ -58,8 +58,11 @@ public final class ResponsePayload {
     }
 
     Parsed parsed = new Parser(body.substring(prefixLength)).parse();
-    if (parsed.values.size() < 2) {
-      throw new SerializationException("GWT-RPC response has no header: " + preview(body));
+    if (!parsed.tableSeen) {
+      throw new SerializationException("GWT-RPC response has no string table: " + preview(body));
+    }
+    if (parsed.values.size() < 3) {
+      throw new SerializationException("GWT-RPC response has no value or header: " + preview(body));
     }
     int headerIndex = parsed.values.size() - 2;
     int flags = parseInt(parsed.values.get(headerIndex), "flags");
@@ -116,6 +119,7 @@ public final class ResponsePayload {
   private static final class Parsed {
     final List<String> values = new ArrayList<>();
     final List<String> strings = new ArrayList<>();
+    boolean tableSeen;
   }
 
   /**
@@ -152,6 +156,9 @@ public final class ResponsePayload {
         index++;
         skipSpace();
       }
+      if (index != body.length()) {
+        throw error("unexpected trailing content");
+      }
       return parsed;
     }
 
@@ -163,6 +170,10 @@ public final class ResponsePayload {
           return;
         }
         if (peek() == '[') {
+          if (parsed.tableSeen) {
+            throw error("more than one string table");
+          }
+          parsed.tableSeen = true;
           index++;
           List<String> table = new ArrayList<>();
           parseStringTableElements(table);

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -101,6 +102,8 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
     private final Map<String, ArrayType> objectArrays = new LinkedHashMap<>();
     private final Map<String, TypeElement> standardExceptions = new LinkedHashMap<>();
     private final Set<String> visited = new LinkedHashSet<>();
+    private final Set<String> warnedFields = new HashSet<>();
+    private final Set<String> warnedTypes = new HashSet<>();
 
     ServiceGenerator(ProcessingEnvironment env, TypeElement service) {
       this.env = env;
@@ -187,6 +190,16 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
         return;
       }
       if (isBuiltin(type)) {
+        if (!supportedBuiltin(type) && warnedTypes.add(qualifiedName)) {
+          env.getMessager()
+              .printMessage(
+                  Diagnostic.Kind.WARNING,
+                  "Type "
+                      + qualifiedName
+                      + " has no built-in GWT-RPC serializer; register a custom serializer or"
+                      + " change the DTO field type",
+                  service);
+        }
         return;
       }
       if (type.getKind() == ElementKind.ENUM) {
@@ -259,17 +272,71 @@ public final class GwtRpcServiceProcessor extends AbstractProcessor {
         Set<Modifier> modifiers = field.getModifiers();
         if (modifiers.contains(Modifier.STATIC)
             || modifiers.contains(Modifier.TRANSIENT)
-            || modifiers.contains(Modifier.FINAL)
             || field.getSimpleName().toString().startsWith("$")) {
           continue;
         }
         if (hasAnnotation(field, GWT_TRANSIENT)) {
           continue;
         }
+        if (modifiers.contains(Modifier.FINAL)) {
+          // GWT's default serialization policy omits final fields (@FinalFields, false). TeaVM
+          // cannot assign a final field after construction without reflection, so make the
+          // omission visible: a policy with @FinalFields, true needs a hand-written serializer.
+          String key = type.getQualifiedName() + "#" + field.getSimpleName();
+          if (warnedFields.add(key)) {
+            env.getMessager()
+                .printMessage(
+                    Diagnostic.Kind.WARNING,
+                    "Final field "
+                        + type.getQualifiedName()
+                        + "."
+                        + field.getSimpleName()
+                        + " is not serialized; a policy with @FinalFields, true needs a"
+                        + " hand-written serializer",
+                    type);
+          }
+          continue;
+        }
         fields.add(field);
       }
       fields.sort(Comparator.comparing(field -> field.getSimpleName().toString()));
       return fields;
+    }
+
+    /**
+     * JDK types with a serializer in {@code BuiltinSerializers}, plus the collection interfaces
+     * whose fields are written by their runtime concrete type.
+     */
+    private static boolean supportedBuiltin(TypeElement type) {
+      return switch (type.getQualifiedName().toString()) {
+        case "java.lang.Object",
+            "java.lang.Number",
+            "java.lang.String",
+            "java.lang.Boolean",
+            "java.lang.Byte",
+            "java.lang.Character",
+            "java.lang.Double",
+            "java.lang.Float",
+            "java.lang.Integer",
+            "java.lang.Long",
+            "java.lang.Short",
+            "java.util.Date",
+            "java.util.Collection",
+            "java.util.List",
+            "java.util.Set",
+            "java.util.Map",
+            "java.util.Iterable",
+            "java.util.ArrayList",
+            "java.util.LinkedList",
+            "java.util.HashSet",
+            "java.util.LinkedHashSet",
+            "java.util.TreeSet",
+            "java.util.HashMap",
+            "java.util.LinkedHashMap",
+            "java.util.TreeMap" ->
+            true;
+        default -> false;
+      };
     }
 
     private boolean hasAnnotation(Element element, String annotationName) {

@@ -1,6 +1,9 @@
 package io.instanto.gwtrpc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.instanto.gwtrpc.policy.SerializationPolicy;
@@ -67,6 +70,57 @@ class StreamCodecTest {
   void readsVersionEightQuotedDouble() {
     SerializationStreamReader reader = reader("//OK[\"NaN\",[\"x\"],0,8]");
     assertTrue(Double.isNaN(reader.readDouble()));
+  }
+
+  @Test
+  void rejectsTrailingGarbageAndMalformedEnvelopes() {
+    assertThrows(
+        SerializationException.class, () -> ResponsePayload.parse("//OK[1,[\"x\"],0,7] trailing"));
+    assertThrows(SerializationException.class, () -> ResponsePayload.parse("//OK[1,0,7]"));
+    assertThrows(
+        SerializationException.class, () -> ResponsePayload.parse("//OK[[\"a\"],[\"b\"],0,7]"));
+    assertThrows(SerializationException.class, () -> ResponsePayload.parse("//OK[0,7]"));
+  }
+
+  @Test
+  void decodesStandardExceptionWithDefaultRegistry() {
+    String policyText =
+        POLICY
+            + "java.lang.IllegalStateException, true, true, true, true,"
+            + " java.lang.IllegalStateException/12345, 12345\n";
+    SerializationPolicy policy = SerializationPolicyLoader.parse(policyText);
+    SerializationRegistry registry = SerializationRegistry.standard(policy);
+    GwtRpcEndpoint endpoint =
+        new GwtRpcEndpoint("http://host/app/", "ABC", "PERM", policy, registry);
+    RpcRemoteException failure =
+        assertThrows(
+            RpcRemoteException.class,
+            () ->
+                endpoint.decode(
+                    "//EX[3,1,[\"java.lang.IllegalStateException/12345\",\"junk\",\"boom\"],0,7]"));
+    assertInstanceOf(IllegalStateException.class, failure.value());
+    assertEquals("boom", ((IllegalStateException) failure.value()).getMessage());
+  }
+
+  @Test
+  void policyExcludedTypeIsNotResolvedByTypeNameFallback() {
+    SerializationPolicy policy = SerializationPolicyLoader.parse(POLICY);
+    SerializationRegistry registry = SerializationRegistry.standard(policy);
+    assertNull(registry.serializerForTypeSignature("java.lang.Integer/99999"));
+    assertNull(policy.forTypeSignature("java.lang.String/99999"));
+  }
+
+  @Test
+  void serviceUrlResolvesLikeABrowser() {
+    SerializationPolicy policy = SerializationPolicyLoader.parse(POLICY);
+    GwtRpcEndpoint endpoint =
+        new GwtRpcEndpoint(
+            "http://host/app/", "ABC", "PERM", policy, SerializationRegistry.standard(policy));
+    assertEquals("http://host/app/echo", endpoint.serviceUrl("echo"));
+    assertEquals("http://host/app/sub/echo", endpoint.serviceUrl("sub/echo"));
+    assertEquals("http://host/echo", endpoint.serviceUrl("/echo"));
+    assertEquals("http://host/other/echo", endpoint.serviceUrl("../other/echo"));
+    assertEquals("https://elsewhere/x", endpoint.serviceUrl("https://elsewhere/x"));
   }
 
   private static SerializationStreamWriter newWriter() {

@@ -58,6 +58,59 @@ public final class BuiltinSerializers {
     registry.register(new HashMapSerializer());
     registry.register(new LinkedHashMapSerializer());
     registry.register(new TreeMapSerializer());
+
+    // Standard exceptions. GWT sends //EX values as a normal serialized object carrying only
+    // Throwable.detailMessage; register the common JDK types so callers can decode them without
+    // hand-registering a ThrowableSerializer for every server-declared exception.
+    registerThrowable(registry, "java.lang.Throwable", Throwable::new);
+    registerThrowable(registry, "java.lang.Exception", Exception::new);
+    registerThrowable(registry, "java.lang.RuntimeException", RuntimeException::new);
+    registerThrowable(registry, "java.lang.Error", Error::new);
+    registerThrowable(
+        registry, "java.lang.IllegalArgumentException", IllegalArgumentException::new);
+    registerThrowable(registry, "java.lang.IllegalStateException", IllegalStateException::new);
+    registerThrowable(
+        registry, "java.lang.UnsupportedOperationException", UnsupportedOperationException::new);
+    registerThrowable(registry, "java.lang.NumberFormatException", NumberFormatException::new);
+    registerThrowable(registry, "java.lang.NullPointerException", NullPointerException::new);
+    registerThrowable(registry, "java.lang.ArithmeticException", ArithmeticException::new);
+    registerThrowable(registry, "java.lang.ClassCastException", ClassCastException::new);
+    registerThrowable(
+        registry, "java.lang.IndexOutOfBoundsException", IndexOutOfBoundsException::new);
+    registerThrowable(
+        registry, "java.lang.ArrayIndexOutOfBoundsException", ArrayIndexOutOfBoundsException::new);
+    registerThrowable(
+        registry,
+        "java.lang.StringIndexOutOfBoundsException",
+        StringIndexOutOfBoundsException::new);
+    registerThrowable(
+        registry, "java.lang.NegativeArraySizeException", NegativeArraySizeException::new);
+    registerThrowable(registry, "java.lang.ArrayStoreException", ArrayStoreException::new);
+    registerThrowable(registry, "java.lang.SecurityException", SecurityException::new);
+    registerThrowable(registry, "java.io.IOException", java.io.IOException::new);
+    registerThrowable(
+        registry,
+        "java.io.UnsupportedEncodingException",
+        java.io.UnsupportedEncodingException::new);
+    registerThrowable(
+        registry, "java.io.FileNotFoundException", java.io.FileNotFoundException::new);
+    registerThrowable(registry, "java.lang.ClassNotFoundException", ClassNotFoundException::new);
+    registerThrowable(registry, "java.lang.NoSuchMethodException", NoSuchMethodException::new);
+    registerThrowable(registry, "java.lang.NoSuchFieldException", NoSuchFieldException::new);
+    registerThrowable(registry, "java.lang.InstantiationException", InstantiationException::new);
+    registerThrowable(registry, "java.lang.IllegalAccessException", IllegalAccessException::new);
+    registerThrowable(registry, "java.lang.InterruptedException", InterruptedException::new);
+    registerThrowable(
+        registry, "java.util.NoSuchElementException", java.util.NoSuchElementException::new);
+    registerThrowable(
+        registry,
+        "java.util.ConcurrentModificationException",
+        java.util.ConcurrentModificationException::new);
+  }
+
+  private static <T extends Throwable> void registerThrowable(
+      SerializationRegistry registry, String typeName, ThrowableSerializer.Factory<T> factory) {
+    registry.register(new ThrowableSerializer<>(typeName, factory));
   }
 
   // ---------------------------------------------------------------------
