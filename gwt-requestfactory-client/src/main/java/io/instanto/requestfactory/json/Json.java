@@ -255,8 +255,17 @@ public final class Json {
       out.append("null");
     } else if (value instanceof String) {
       writeString(out, (String) value);
-    } else if (value instanceof Boolean || value instanceof Number) {
+    } else if (value instanceof Boolean) {
       out.append(value);
+    } else if (value instanceof Number) {
+      Number number = (Number) value;
+      if (number instanceof Double || number instanceof Float) {
+        double d = number.doubleValue();
+        if (Double.isNaN(d) || Double.isInfinite(d)) {
+          throw new IllegalArgumentException("JSON cannot represent non-finite number: " + number);
+        }
+      }
+      out.append(number);
     } else if (value instanceof Map) {
       out.append('{');
       boolean first = true;

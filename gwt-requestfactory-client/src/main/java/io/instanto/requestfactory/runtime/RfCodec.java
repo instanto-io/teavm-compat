@@ -125,6 +125,10 @@ public final class RfCodec {
     }
     Map<String, Object> reference = (Map<String, Object>) raw;
     String token = string(reference.get("T"));
+    if (token == null) {
+      throw new IllegalStateException(
+          "RequestFactory proxy reference has no type token: " + reference);
+    }
     String serverId = string(reference.get("S"));
     Integer clientId = integer(reference.get("C"));
     Integer syntheticId = integer(reference.get("Y"));
@@ -134,7 +138,8 @@ public final class RfCodec {
     }
     RfProxyFactory factory = registry.forToken(token);
     if (factory == null) {
-      return null;
+      throw new IllegalStateException(
+          "No proxy factory registered for RequestFactory type token '" + token + "'");
     }
     proxy = factory.create();
     proxy.serverId(serverId);

@@ -61,20 +61,12 @@ public final class SerializationPolicy {
     return typeName + "/" + policy.signature();
   }
 
-  /** Resolves a wire type signature back to the policy entry. */
+  /**
+   * Resolves a wire type signature to the policy entry. Only exact policy entries match: a
+   * signature with a different CRC is not the type the policy allowed.
+   */
   public TypePolicy forTypeSignature(String encodedSignature) {
-    TypePolicy policy = byEncodedSignature.get(encodedSignature);
-    if (policy != null) {
-      return policy;
-    }
-    // Be forgiving about non-canonical ids: class names and signatures are
-    // separated by the last slash, and the class name itself never contains
-    // one.
-    int slash = encodedSignature.lastIndexOf('/');
-    if (slash > 0) {
-      return byTypeName.get(encodedSignature.substring(0, slash));
-    }
-    return byTypeName.get(encodedSignature);
+    return byEncodedSignature.get(encodedSignature);
   }
 
   Map<String, TypePolicy> byTypeName() {

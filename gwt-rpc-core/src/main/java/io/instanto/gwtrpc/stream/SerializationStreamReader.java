@@ -145,6 +145,16 @@ public final class SerializationStreamReader {
     String typeSignature = strings.get(token - 1);
     TypeSerializer<?> serializer = registry.serializerForTypeSignature(typeSignature);
     if (serializer == null) {
+      if (guard != null) {
+        // Let a server-side guard reject a known type with its more specific policy message
+        // (for example an invalid signature) instead of a generic missing-serializer error.
+        int slash = typeSignature.lastIndexOf('/');
+        String typeName = slash < 0 ? typeSignature : typeSignature.substring(0, slash);
+        TypeSerializer<?> candidate = registry.serializerForTypeName(typeName);
+        if (candidate != null) {
+          guard.checkRead(typeSignature, candidate);
+        }
+      }
       throw new SerializationException(
           "No GWT-RPC serializer registered for type signature '" + typeSignature + "'");
     }

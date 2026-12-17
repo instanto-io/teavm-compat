@@ -165,9 +165,11 @@ class GwtRpcServerTest {
   private static SerializationStreamReader decode(String body) {
     SerializationPolicy policy = SerializationPolicyLoader.parse(POLICY);
     SerializationRegistry registry = SerializationRegistry.standard(policy);
-    registry.register(
-        new ThrowableSerializer<>(
-            "java.lang.IllegalArgumentException", IllegalArgumentException::new));
+    if (!registry.knows("java.lang.IllegalArgumentException")) {
+      registry.register(
+          new ThrowableSerializer<>(
+              "java.lang.IllegalArgumentException", IllegalArgumentException::new));
+    }
     ResponsePayload payload = ResponsePayload.parse(body);
     SerializationStreamReader reader = new SerializationStreamReader(payload, registry);
     if (!payload.success()) {

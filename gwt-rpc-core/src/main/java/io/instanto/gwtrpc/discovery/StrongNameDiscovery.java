@@ -27,6 +27,8 @@ public final class StrongNameDiscovery {
   private static final Pattern STRONG_NAME =
       Pattern.compile("(?<![0-9A-Fa-f])[0-9A-Fa-f]{32}(?![0-9A-Fa-f])");
 
+  private static final Pattern QUOTED_STRONG_NAME = Pattern.compile("['\"]([0-9A-Fa-f]{32})['\"]");
+
   private static final int SEARCH_WINDOW = 512;
 
   private StrongNameDiscovery() {}
@@ -43,22 +45,30 @@ public final class StrongNameDiscovery {
       throw new GwtRpcException("Compiled GWT module is empty");
     }
     if (serviceRelativePath != null && !serviceRelativePath.isEmpty()) {
+      // Prefer the GWT proxy constructor shape: the service path literal is immediately followed
+      // by the strong-name literal (Cw.call(this, xe(), 'Replays', 'HASH', _C)). This is immune to
+      // other hashes or literals appearing nearby in the same permutation.
+      String adjacent = adjacentStrongName(compiledModuleJs, serviceRelativePath);
+      if (adjacent != null) {
+        return adjacent;
+      }
+
       String nearest = null;
       int nearestDistance = Integer.MAX_VALUE;
       boolean tie = false;
       for (int occurrence : literalOccurrences(compiledModuleJs, serviceRelativePath)) {
         int from = Math.max(0, occurrence - SEARCH_WINDOW);
         int to = Math.min(compiledModuleJs.length(), occurrence + SEARCH_WINDOW);
-        String window = compiledModuleJs.substring(from, to);
-        Matcher matcher = STRONG_NAME.matcher(window);
+        Matcher matcher = QUOTED_STRONG_NAME.matcher(compiledModuleJs.substring(from, to));
         while (matcher.find()) {
-          int absolute = from + matcher.start();
+          int absolute = from + matcher.start(1);
           int distance = Math.abs(absolute - occurrence);
+          String candidate = matcher.group(1).toUpperCase();
           if (distance < nearestDistance) {
             nearestDistance = distance;
-            nearest = matcher.group().toUpperCase();
+            nearest = candidate;
             tie = false;
-          } else if (distance == nearestDistance && !matcher.group().equalsIgnoreCase(nearest)) {
+          } else if (distance == nearestDistance && !candidate.equals(nearest)) {
             tie = true;
           }
         }
@@ -81,6 +91,30 @@ public final class StrongNameDiscovery {
             + (serviceRelativePath == null ? "" : " for service path '" + serviceRelativePath + "'")
             + "; candidates: "
             + all);
+  }
+
+  private static String adjacentStrongName(String source, String serviceRelativePath) {
+    String quoted = Pattern.quote(serviceRelativePath);
+    Pattern adjacent =
+        Pattern.compile(
+            "(?:'" + quoted + "'|\"" + quoted + "\")\\s*,\\s*['\"]([0-9A-Fa-f]{32})['\"]");
+    Matcher matcher = adjacent.matcher(source);
+    String found = null;
+    while (matcher.find()) {
+      String candidate = matcher.group(1).toUpperCase();
+      if (found == null) {
+        found = candidate;
+      } else if (!found.equals(candidate)) {
+        throw new GwtRpcException(
+            "Several strong names follow service path '"
+                + serviceRelativePath
+                + "': "
+                + found
+                + ", "
+                + candidate);
+      }
+    }
+    return found;
   }
 
   /** Returns every distinct 32-hex candidate in source order. */

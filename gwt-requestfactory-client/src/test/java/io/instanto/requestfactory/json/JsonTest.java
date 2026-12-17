@@ -2,6 +2,7 @@ package io.instanto.requestfactory.json;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -45,5 +46,13 @@ class JsonTest {
     String json = Json.stringify("a\"b\\c\n");
     assertEquals("\"a\\\"b\\\\c\\n\"", json);
     assertTrue(Json.parse(json) instanceof String);
+  }
+
+  @Test
+  void rejectsNonFiniteNumbersInsteadOfWritingInvalidJson() {
+    assertThrows(IllegalArgumentException.class, () -> Json.stringify(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> Json.stringify(Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class, () -> Json.stringify(Float.NEGATIVE_INFINITY));
+    assertEquals("1.5", Json.stringify(1.5));
   }
 }

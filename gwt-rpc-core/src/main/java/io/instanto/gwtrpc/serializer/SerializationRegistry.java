@@ -45,18 +45,22 @@ public final class SerializationRegistry {
   }
 
   public TypeSerializer<?> serializerForTypeSignature(String typeSignature) {
-    TypeSerializer<?> serializer = null;
+    // The policy is the allow-list for wire types. An exact policy entry wins. The only fallback
+    // is for built-in server failures whose own known signature is embedded in the wire name (for
+    // example IncompatibleRemoteServiceException), never for an arbitrary type-name match.
     TypePolicy entry = policy.forTypeSignature(typeSignature);
     if (entry != null) {
-      serializer = byTypeName.get(entry.typeName());
+      return byTypeName.get(entry.typeName());
     }
-    if (serializer == null) {
-      int slash = typeSignature.lastIndexOf('/');
-      if (slash > 0) {
-        serializer = byTypeName.get(typeSignature.substring(0, slash));
+    int slash = typeSignature.lastIndexOf('/');
+    if (slash > 0) {
+      TypeSerializer<?> serializer = byTypeName.get(typeSignature.substring(0, slash));
+      if (serializer != null
+          && typeSignature.substring(slash + 1).equals(serializer.serializationSignature())) {
+        return serializer;
       }
     }
-    return serializer;
+    return null;
   }
 
   /**

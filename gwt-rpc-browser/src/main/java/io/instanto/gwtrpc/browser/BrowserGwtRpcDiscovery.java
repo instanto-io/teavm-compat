@@ -10,6 +10,7 @@ import io.instanto.gwtrpc.GwtRpcException;
 import io.instanto.gwtrpc.RpcCallback;
 import io.instanto.gwtrpc.discovery.GwtRpcDeployment;
 import io.instanto.gwtrpc.discovery.GwtRpcDeploymentDiscovery;
+import java.net.URI;
 import java.util.regex.Pattern;
 import jsinterop.base.Js;
 
@@ -45,32 +46,26 @@ public final class BrowserGwtRpcDiscovery {
 
   /** Returns the directory containing {@code <moduleName>.nocache.js}. */
   public static String findModuleBaseUrl(String moduleName) {
-    String suffix =
-        moduleName == null || moduleName.isEmpty()
-            ? ".nocache.js"
-            : "/" + moduleName + ".nocache.js";
+    String scriptBase = moduleBaseFromCurrentScript(moduleName);
+    if (scriptBase != null) {
+      return scriptBase;
+    }
 
     NodeList<Element> scripts = DomGlobal.document.getElementsByTagName("script");
     for (int i = 0; i < scripts.getLength(); i++) {
       String src = scriptSource(scripts.getAt(i));
-      if (src != null && src.contains(suffix)) {
-        int slash = src.lastIndexOf('/');
-        if (slash > 0) {
-          return src.substring(0, slash + 1);
-        }
+      String base = moduleBaseFromUrl(src, moduleName, baseUri());
+      if (base != null) {
+        return base;
       }
     }
 
     JsArray<PerformanceEntry> entries = entries();
-    if (moduleName != null && !moduleName.isEmpty()) {
-      for (int i = 0; i < entries.getLength(); i++) {
-        String name = entries.getAt(i).name;
-        if (name != null && name.contains(suffix)) {
-          int slash = name.lastIndexOf('/');
-          if (slash > 0) {
-            return name.substring(0, slash + 1);
-          }
-        }
+    for (int i = 0; i < entries.getLength(); i++) {
+      String name = entries.getAt(i).name;
+      String base = moduleBaseFromUrl(name, moduleName, baseUri());
+      if (base != null) {
+        return base;
       }
     }
 
@@ -84,10 +79,11 @@ public final class BrowserGwtRpcDiscovery {
   /** Returns the 32-hex permutation hash of the {@code .cache.js} under the module base. */
   public static String findPermutationStrongName(String moduleBaseUrl) {
     String base = moduleBaseUrl.endsWith("/") ? moduleBaseUrl : moduleBaseUrl + "/";
+    String baseUri = baseUri();
 
     JsArray<PerformanceEntry> entries = entries();
     for (int i = 0; i < entries.getLength(); i++) {
-      String permutation = permutationFrom(base, entries.getAt(i).name);
+      String permutation = permutationFrom(base, entries.getAt(i).name, baseUri);
       if (permutation != null) {
         return permutation;
       }
@@ -95,7 +91,7 @@ public final class BrowserGwtRpcDiscovery {
 
     NodeList<Element> scripts = DomGlobal.document.getElementsByTagName("script");
     for (int i = 0; i < scripts.getLength(); i++) {
-      String permutation = permutationFrom(base, scriptSource(scripts.getAt(i)));
+      String permutation = permutationFrom(base, scriptSource(scripts.getAt(i)), baseUri);
       if (permutation != null) {
         return permutation;
       }
@@ -107,17 +103,92 @@ public final class BrowserGwtRpcDiscovery {
             + "; pass the permutation strong name explicitly");
   }
 
-  private static String permutationFrom(String base, String url) {
-    if (url == null || !url.startsWith(base) || !url.endsWith(".cache.js")) {
+  private static String moduleBaseFromCurrentScript(String moduleName) {
+    if (DomGlobal.document == null) {
       return null;
     }
-    int tailStart = base.length();
-    String fileName = url.substring(tailStart, url.length() - ".cache.js".length());
-    int query = fileName.indexOf('?');
-    if (query >= 0) {
-      fileName = fileName.substring(0, query);
+    HTMLScriptElement current = DomGlobal.document.currentScript;
+    if (current == null) {
+      return null;
+    }
+    return moduleBaseFromUrl(current.src, moduleName, baseUri());
+  }
+
+  private static String baseUri() {
+    return DomGlobal.document == null ? null : DomGlobal.document.baseURI;
+  }
+
+  /** Extracts the module directory from a script URL, ignoring query and fragment parts. */
+  static String moduleBaseFromUrl(String url, String moduleName, String baseUri) {
+    String resolved = absolutize(url, baseUri);
+    if (resolved == null) {
+      return null;
+    }
+    String path = withoutQueryOrFragment(resolved);
+    String suffix =
+        moduleName == null || moduleName.isEmpty()
+            ? ".nocache.js"
+            : "/" + moduleName + ".nocache.js";
+    if (!path.endsWith(suffix)) {
+      return null;
+    }
+    int slash = path.lastIndexOf('/');
+    return slash < 0 ? "./" : path.substring(0, slash + 1);
+  }
+
+  static String permutationFrom(String base, String url, String baseUri) {
+    String resolved = absolutize(url, baseUri);
+    if (resolved == null) {
+      return null;
+    }
+    String path = withoutQueryOrFragment(resolved);
+    String normalizedBase = withoutQueryOrFragment(base);
+    if (!normalizedBase.endsWith("/")) {
+      normalizedBase += "/";
+    }
+    if (!path.startsWith(normalizedBase) || !path.endsWith(".cache.js")) {
+      return null;
+    }
+    String fileName = path.substring(normalizedBase.length(), path.length() - ".cache.js".length());
+    if (fileName.indexOf('/') >= 0) {
+      return null;
     }
     return PERMUTATION.matcher(fileName).matches() ? fileName : null;
+  }
+
+  /** Resolves a possibly relative URL against the document base URI. */
+  static String absolutize(String url, String baseUri) {
+    if (url == null || url.isEmpty()) {
+      return null;
+    }
+    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("//")) {
+      if (url.startsWith("//") && baseUri != null) {
+        int colon = baseUri.indexOf(':');
+        return colon > 0 ? baseUri.substring(0, colon + 1) + url : url;
+      }
+      return url;
+    }
+    if (baseUri == null || baseUri.isEmpty()) {
+      return url;
+    }
+    try {
+      return URI.create(baseUri).resolve(url).toString();
+    } catch (IllegalArgumentException invalid) {
+      return url;
+    }
+  }
+
+  private static String withoutQueryOrFragment(String url) {
+    int end = url.length();
+    int query = url.indexOf('?');
+    if (query >= 0 && query < end) {
+      end = query;
+    }
+    int fragment = url.indexOf('#');
+    if (fragment >= 0 && fragment < end) {
+      end = fragment;
+    }
+    return url.substring(0, end);
   }
 
   private static String scriptSource(Element element) {

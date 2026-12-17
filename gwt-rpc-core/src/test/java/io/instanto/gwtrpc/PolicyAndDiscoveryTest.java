@@ -46,6 +46,17 @@ class PolicyAndDiscoveryTest {
   }
 
   @Test
+  void prefersTheAdjacentLiteralOverOtherNearbyHashes() {
+    String js =
+        "function a(){Cw.call(this,xe(),'Replays','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',_C)}"
+            + "function b(){Cw.call(this,xe(),'Replays2','BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',_C)}";
+    assertEquals(
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", StrongNameDiscovery.fromCompiledModule(js, "Replays"));
+    assertEquals(
+        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", StrongNameDiscovery.fromCompiledModule(js, "Replays2"));
+  }
+
+  @Test
   void reportsCandidatesWhenNoPathIsGiven() throws IOException {
     String js = resource("/gwt/rstweb-proxies.js");
     assertEquals(2, StrongNameDiscovery.candidates(js).size());
