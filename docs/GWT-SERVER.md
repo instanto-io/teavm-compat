@@ -2,7 +2,7 @@
 
 > Status: step 2 (GWT-RPC server on the JVM) is implemented and tested; step 1
 > (Servlet API under TeaVM) has been spiked, see below. Step 3 has been spiked
-> under Node but not yet run in workerd; step 4 is still a plan.
+> and runs in workerd (Miniflare) in sarto-edge CI; step 4 is still a plan.
 
 The client stacks in this repository ([GWT-RPC](GWT-RPC.md),
 [RequestFactory](REQUESTFACTORY.md)) talk to the stock GWT servlets
@@ -52,8 +52,9 @@ do not wait for it:
    `getDeclaredMethods` is empty without reflection metadata. These gaps are
    better closed in the TeaVM classlib (or a `ReflectionPolicy` for the
    servlet's `doXxx` methods) than by a `jakarta-servlet-compat` copy, so that
-   module is not needed yet. The spike ran under Node; `workerd` and
-   `wrangler dev` were not yet tried.
+   module is not needed yet. Both gaps are now closed (instanto-teavm#6 and
+   sarto-edge's `HttpServletReflectionPolicy`), and the servlet spike runs in
+   workerd (Miniflare) in sarto-edge CI.
 2. **GWT-RPC server, developed on the JVM.** Needs only the Servlet API
    interfaces, so it is built and tested on Jetty against the existing
    fixtures while step 1 proceeds. *Done*: see "GWT-RPC server: as built".
@@ -117,9 +118,10 @@ sarto-edge `examples/gwt-rpc-spike-worker` serves the fixture's `EchoService`
 with `GwtRpcServlet` and its generated dispatcher, compiled with TeaVM 0.17 and
 run through `sarto-edge-cf-servlet`. `ServerParityTest` can write what it sends
 to GWT's stock servlet and what that servlet answers
-(`-Dgwtrpc.recordStock=<dir>`, see `StockRecording`). The spike's Node script
-replays those 41 requests against the worker: 40 answers match the stock
-servlet byte for byte, gzip included. The one difference is in the service:
+(`-Dgwtrpc.recordStock=<dir>`, see `StockRecording`). `GwtRpcSpikeWorkerIT`
+replays those 41 requests against the staged worker in Miniflare, so in
+workerd, in sarto-edge CI (a Node script does the same without Docker): 40
+answers match the stock servlet, gzip included. The one difference is in the service:
 `EchoService.mix` adds a `float`, which Java rounds to float precision and
 TeaVM's JavaScript backend does not (GWT-compiled JavaScript does not either).
 
@@ -140,8 +142,14 @@ What the spike changed:
   content type is written as Tomcat and Jetty write it
   (`application/json;charset=utf-8`).
 
-Not yet checked: workerd itself (the spike runs under Node, so the gzip pass-through is
-untested there) and policies too large to embed in the worker script.
+In workerd, the servlet's own gzip answer arrives compressed once, as the stock
+servlet sends it. workerd also gzips small answers that GWT leaves plain when the
+client accepts gzip, as Cloudflare does in production; clients decode that
+transparently, so the test compares content encoding as transport and bodies
+decoded.
+
+Not yet checked: deploying to Cloudflare itself, and policies too large to embed
+in the worker script (they could come from KV or R2).
 
 ## RequestFactory server
 
