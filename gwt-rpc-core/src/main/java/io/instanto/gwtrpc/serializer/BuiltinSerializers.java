@@ -62,16 +62,20 @@ public final class BuiltinSerializers {
     // Standard exceptions. GWT sends //EX values as a normal serialized object carrying only
     // Throwable.detailMessage; register the common JDK types so callers can decode them without
     // hand-registering a ThrowableSerializer for every server-declared exception.
-    registerThrowable(registry, "java.lang.Throwable", Throwable::new);
-    registerThrowable(registry, "java.lang.Exception", Exception::new);
-    registerThrowable(registry, "java.lang.RuntimeException", RuntimeException::new);
+    registerThrowable(registry, "java.lang.Throwable", Throwable::new, "2953622131");
+    registerThrowable(registry, "java.lang.Exception", Exception::new, "1920171873");
+    registerThrowable(registry, "java.lang.RuntimeException", RuntimeException::new, "515124647");
     registerThrowable(registry, "java.lang.Error", Error::new);
     registerThrowable(
-        registry, "java.lang.IllegalArgumentException", IllegalArgumentException::new);
+        registry,
+        "java.lang.IllegalArgumentException",
+        IllegalArgumentException::new,
+        "1755012560");
     registerThrowable(registry, "java.lang.IllegalStateException", IllegalStateException::new);
     registerThrowable(
         registry, "java.lang.UnsupportedOperationException", UnsupportedOperationException::new);
-    registerThrowable(registry, "java.lang.NumberFormatException", NumberFormatException::new);
+    registerThrowable(
+        registry, "java.lang.NumberFormatException", NumberFormatException::new, "3305228476");
     registerThrowable(registry, "java.lang.NullPointerException", NullPointerException::new);
     registerThrowable(registry, "java.lang.ArithmeticException", ArithmeticException::new);
     registerThrowable(registry, "java.lang.ClassCastException", ClassCastException::new);
@@ -106,11 +110,25 @@ public final class BuiltinSerializers {
         registry,
         "java.util.ConcurrentModificationException",
         java.util.ConcurrentModificationException::new);
+    // Server failures
+    registry.register(
+        new ThrowableSerializer<>(
+            io.instanto.gwtrpc.IncompatibleRemoteServiceException.TYPE_NAME,
+            io.instanto.gwtrpc.IncompatibleRemoteServiceException::new,
+            io.instanto.gwtrpc.IncompatibleRemoteServiceException.SIGNATURE));
   }
 
   private static <T extends Throwable> void registerThrowable(
       SerializationRegistry registry, String typeName, ThrowableSerializer.Factory<T> factory) {
     registry.register(new ThrowableSerializer<>(typeName, factory));
+  }
+
+  private static <T extends Throwable> void registerThrowable(
+      SerializationRegistry registry,
+      String typeName,
+      ThrowableSerializer.Factory<T> factory,
+      String signature) {
+    registry.register(new ThrowableSerializer<>(typeName, factory, signature));
   }
 
   // ---------------------------------------------------------------------
@@ -584,14 +602,28 @@ public final class BuiltinSerializers {
     }
 
     private final ArrayFactory factory;
+    private final String signature;
 
     public ObjectArraySerializer() {
       this("[Ljava.lang.Object;", Object[]::new);
     }
 
     public ObjectArraySerializer(String typeName, ArrayFactory factory) {
+      this(typeName, factory, null);
+    }
+
+    /**
+     * @param signature the GWT serialization signature, or {@code null}
+     */
+    public ObjectArraySerializer(String typeName, ArrayFactory factory, String signature) {
       super(typeName);
       this.factory = factory;
+      this.signature = signature;
+    }
+
+    @Override
+    public String serializationSignature() {
+      return signature;
     }
 
     @Override

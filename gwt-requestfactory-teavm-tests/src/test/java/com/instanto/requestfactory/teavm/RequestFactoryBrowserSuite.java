@@ -25,7 +25,7 @@ public class RequestFactoryBrowserSuite {
 
   @BeforeClass
   public static void startServer() throws Exception {
-    String serverDir = new File("..", "requestfactory-browser-server/target").getPath();
+    String serverDir = new File("..", "gwt-requestfactory-browser-server/target").getPath();
     String classpath =
         serverDir
             + "/classes"
@@ -33,11 +33,11 @@ public class RequestFactoryBrowserSuite {
             + serverDir
             + "/lib/*"
             + File.pathSeparator
-            + new File("..", "requestfactory-fixture/target/classes").getPath()
+            + new File("..", "gwt-requestfactory-fixture/target/classes").getPath()
             + File.pathSeparator
-            + new File("..", "requestfactory-sample-shared/target/classes").getPath()
+            + new File("..", "gwt-requestfactory-sample-shared/target/classes").getPath()
             + File.pathSeparator
-            + new File("..", "requestfactory-expenses-sample/target/classes").getPath();
+            + new File("..", "gwt-requestfactory-expenses-sample/target/classes").getPath();
     ProcessBuilder builder =
         new ProcessBuilder(
             System.getProperty("java.home") + "/bin/java",

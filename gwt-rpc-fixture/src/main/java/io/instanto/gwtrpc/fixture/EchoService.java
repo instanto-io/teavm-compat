@@ -25,4 +25,17 @@ public interface EchoService extends RemoteService {
   Box<String> box(Box<String> value);
 
   void fail(String message) throws IllegalArgumentException;
+
+  /** Every primitive parameter type, folded into a double. */
+  double mix(boolean z, byte b, char c, short s, int i, long j, float f, double d);
+
+  long twice(long value);
+
+  double divide(double left, double right);
+
+  /** Returns nothing. */
+  void touch(String value);
+
+  /** Throws an exception the method does not declare. */
+  String boom(String message);
 }

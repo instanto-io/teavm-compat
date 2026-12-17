@@ -2,9 +2,11 @@ package io.instanto.gwtrpc.fixture;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.instanto.gwtrpc.AsyncRpcTransport;
 import io.instanto.gwtrpc.GwtRpcAsyncClient;
@@ -25,56 +27,40 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import org.eclipse.jetty.server.Server;
-import org.eclipse.jetty.server.ServerConnector;
-import org.eclipse.jetty.servlet.ServletContextHandler;
-import org.eclipse.jetty.servlet.ServletHolder;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 
 /**
- * Uses the generated typed stub against a real GWT-RPC servlet. The stub is the same artifact a
+ * Uses the generated typed stub against a GWT-RPC server. The stub is the same artifact a
  * TeaVM/Verrai application will consume.
+ *
+ * <p>The same cases run against GWT's stock {@code RemoteServiceServlet} ({@link
+ * StockServletIntegrationTest}) and the generated, reflection-free {@code GwtRpcServlet} ({@link
+ * GeneratedServletIntegrationTest}); the stock servlet is the reference for every case.
  */
-class GwtRpcIntegrationTest {
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+abstract class GwtRpcIntegrationTest {
 
-  private static final String STRONG_NAME = "FIXTUREPOLICY0000000000000000000";
   private static final String PERMUTATION = "FIXTUREPERMUTATION000000000000000";
 
-  private static Server server;
-  private static EchoService_GwtRpcStub stub;
-  private static EchoService_AsyncAdapter asyncAdapter;
+  private EchoService_GwtRpcStub stub;
+  private EchoService_AsyncAdapter asyncAdapter;
+
+  /** {@link FixtureServers#STOCK} or {@link FixtureServers#GENERATED}. */
+  abstract String implementation();
 
   @BeforeAll
-  static void startServer() throws Exception {
-    com.google.gwt.user.server.rpc.SerializationPolicy serverPolicy =
-        TestPolicies.fixtureServerPolicy();
-
-    server = new Server(0);
-    ServletContextHandler context = new ServletContextHandler(ServletContextHandler.NO_SESSIONS);
-    context.setContextPath("/");
-    context.addServlet(new ServletHolder(new EchoServiceImpl(serverPolicy)), "/app/echo");
-    server.setHandler(context);
-    server.start();
-
-    int port = ((ServerConnector) server.getConnectors()[0]).getLocalPort();
-    String base = "http://127.0.0.1:" + port + "/app/";
-
+  void connect() {
+    String base = FixtureServers.moduleBase(implementation());
     SerializationPolicy policy = SerializationPolicyLoader.parse(TestPolicies.fixturePolicyText());
     SerializationRegistry registry = SerializationRegistry.standard(policy);
-    GwtRpcEndpoint endpoint = new GwtRpcEndpoint(base, STRONG_NAME, PERMUTATION, policy, registry);
+    GwtRpcEndpoint endpoint =
+        new GwtRpcEndpoint(base, FixtureServers.FIXTURE_STRONG_NAME, PERMUTATION, policy, registry);
     GwtRpcAsyncClient client =
         new GwtRpcAsyncClient(endpoint, AsyncRpcTransport.from(httpTransport()));
     stub = new EchoService_GwtRpcStub(client);
     asyncAdapter = new EchoService_AsyncAdapter(client);
-  }
-
-  @AfterAll
-  static void stopServer() throws Exception {
-    if (server != null) {
-      server.stop();
-    }
   }
 
   @Test
@@ -215,6 +201,67 @@ class GwtRpcIntegrationTest {
     RpcRemoteException failure = (RpcRemoteException) outcome.failure;
     assertInstanceOf(IllegalArgumentException.class, failure.value());
     assertEquals("nope", ((Throwable) failure.value()).getMessage());
+  }
+
+  @Test
+  void passesEveryPrimitiveType() {
+    Outcome<Double> outcome =
+        await(
+            callback ->
+                stub.mix(
+                    true, (byte) -2, 'A', (short) 300, 40_000, 1L << 40, 0.5f, 0.25, callback));
+    assertNull(outcome.failure);
+    assertEquals(
+        new EchoServiceBean().mix(true, (byte) -2, 'A', (short) 300, 40_000, 1L << 40, 0.5f, 0.25),
+        outcome.value);
+  }
+
+  @Test
+  void returnsLongs() {
+    Outcome<Long> outcome = await(callback -> stub.twice(-(1L << 52) + 3, callback));
+    assertNull(outcome.failure);
+    assertEquals(2 * (-(1L << 52) + 3), outcome.value);
+  }
+
+  @Test
+  void returnsNonFiniteDoubles() {
+    assertEquals(
+        Double.POSITIVE_INFINITY,
+        GwtRpcIntegrationTest.<Double>await(callback -> stub.divide(1, 0, callback)).value);
+    assertEquals(
+        Double.NEGATIVE_INFINITY,
+        GwtRpcIntegrationTest.<Double>await(callback -> stub.divide(-1, 0, callback)).value);
+    assertTrue(
+        Double.isNaN(
+            GwtRpcIntegrationTest.<Double>await(callback -> stub.divide(0, 0, callback)).value));
+  }
+
+  @Test
+  void returnsFromVoidMethod() {
+    Outcome<Void> outcome = await(callback -> stub.touch("x", callback));
+    assertNull(outcome.failure);
+    assertNull(outcome.value);
+  }
+
+  @Test
+  void hidesUndeclaredException() {
+    Outcome<String> outcome = await(callback -> stub.boom("secret", callback));
+    assertInstanceOf(io.instanto.gwtrpc.RpcTransportException.class, outcome.failure);
+    assertTrue(
+        outcome
+            .failure
+            .getCause()
+            .getMessage()
+            .startsWith("HTTP 500: The call failed on the server"));
+    assertFalse(outcome.failure.getCause().getMessage().contains("secret"));
+  }
+
+  @Test
+  void roundTripsAwkwardStrings() {
+    String awkward = "<a href='x'>&amp; \"q\" \\ | \u0000 \u2028 \u00e9 \ud83d\ude00 \u2011\t";
+    Outcome<String> outcome = await(callback -> stub.hello(awkward, callback));
+    assertNull(outcome.failure);
+    assertEquals("hello " + awkward, outcome.value);
   }
 
   private static <T> Outcome<T> await(Consumer<RpcCallback<T>> call) {

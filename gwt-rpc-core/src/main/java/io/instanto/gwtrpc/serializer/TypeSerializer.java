@@ -22,6 +22,18 @@ public interface TypeSerializer<T> {
    */
   String typeName();
 
+  /**
+   * The CRC32 serialization signature GWT's server computes for this type by reflection, as a
+   * decimal string, or {@code null} if the serializer does not know it.
+   *
+   * <p>A server uses it to check the signature a client sends and to sign the objects it returns.
+   * Without it the server falls back to the serialization policy's signature column. Generated
+   * serializers compute it at build time from the same fields GWT reads.
+   */
+  default String serializationSignature() {
+    return null;
+  }
+
   T instantiate(SerializationStreamReader reader);
 
   void deserialize(SerializationStreamReader reader, T instance);
