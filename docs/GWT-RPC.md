@@ -10,8 +10,9 @@ TeaVM, from a new TeaVM application, or from a JVM test.
 | Module | Purpose |
 | --- | --- |
 | `gwt-rpc-core` | Pure Java protocol: policy parsing, request writer, response reader, JDK serializers, strong-name discovery |
-| `gwt-rpc-codegen` | Annotation processor: generates non-reflective `TypeSerializer`s from `@RemoteServiceRelativePath` interfaces |
-| `gwt-rpc-fixture` | Real `RemoteServiceServlet` fixture on Jetty, plus a GWT-RPC wire test |
+| `gwt-rpc-codegen` | Annotation processor: generates non-reflective `TypeSerializer`s and a server `<Service>_GwtRpcDispatcher` from `@RemoteServiceRelativePath` interfaces |
+| `gwt-rpc-server` | Reflection-free `jakarta.servlet` `GwtRpcServlet` over the generated dispatchers; see [GWT-SERVER.md](GWT-SERVER.md) |
+| `gwt-rpc-fixture` | Stock `RemoteServiceServlet` and generated `GwtRpcServlet` side by side on Jetty 12, plus wire and parity tests |
 | `gwt-rpc-browser` | Optional async XHR transport and runtime discovery for TeaVM |
 
 The Sarto/Verrai `Caller` adapter is intentionally not part of this repo. It is
@@ -269,17 +270,29 @@ mvn test
 mvn -Pbrowser compile
 ```
 
-`gwt-rpc-fixture` starts a real `RemoteServiceServlet` and exercises:
+`gwt-rpc-fixture` starts one Jetty 12 server with two contexts: `/stock`
+(ee8, the real GWT 2.13.1 `RemoteServiceServlet`) and `/generated` (ee11,
+Servlet 6.1, this repository's `GwtRpcServlet`). The same client tests run
+against both (`StockServletIntegrationTest`, `GeneratedServletIntegrationTest`)
+and exercise:
 
 - `String`, `String[]`, `int`, DTO, list, map and enum returns;
+- every primitive parameter type, `long`, NaN and infinities, `void`;
 - generated DTO serializers with arrays, enums, `Date` and nested DTOs;
-- `//EX` decoding of a declared `IllegalArgumentException`;
-- a real deployed GWT 2.8 policy against the GWT 2.13.1 servlet.
+- `//EX` decoding of a declared `IllegalArgumentException`, and the 500 for an
+  undeclared exception;
+- strings that need escaping;
+- a real deployed GWT 2.8 policy, against both servers.
 
-On JDK 17+, the servlet needs
+`ServerParityTest` sends identical raw requests to both servers and compares
+status, content type, encoding and body byte for byte, including the error
+paths. `GeneratedSignatureTest` checks the generated CRC signatures against
+GWT's own `SerializabilityUtil`.
+
+On JDK 17+, the stock servlet needs
 `--add-opens java.base/java.lang=ALL-UNNAMED` because GWT's server reads
 `Throwable.detailMessage` reflectively. The fixture's Surefire configuration
-sets it.
+sets it; the generated server does not need it.
 
 ## Framework integration
 

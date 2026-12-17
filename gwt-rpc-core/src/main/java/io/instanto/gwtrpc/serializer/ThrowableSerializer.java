@@ -21,10 +21,24 @@ public final class ThrowableSerializer<T extends Throwable> implements TypeSeria
 
   private final String typeName;
   private final Factory<T> factory;
+  private final String signature;
 
   public ThrowableSerializer(String typeName, Factory<T> factory) {
+    this(typeName, factory, null);
+  }
+
+  /**
+   * @param signature the GWT serialization signature, or {@code null}
+   */
+  public ThrowableSerializer(String typeName, Factory<T> factory, String signature) {
     this.typeName = typeName;
     this.factory = factory;
+    this.signature = signature;
+  }
+
+  @Override
+  public String serializationSignature() {
+    return signature;
   }
 
   @Override

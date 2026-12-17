@@ -100,18 +100,6 @@
     </dependency>
   </dependencies>
 
-  <dependencyManagement>
-    <dependencies>
-      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-server</artifactId><version>${legacy.jetty.version}</version></dependency>
-      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-servlet</artifactId><version>${legacy.jetty.version}</version></dependency>
-      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-servlets</artifactId><version>${legacy.jetty.version}</version></dependency>
-      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-security</artifactId><version>${legacy.jetty.version}</version></dependency>
-      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-http</artifactId><version>${legacy.jetty.version}</version></dependency>
-      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-io</artifactId><version>${legacy.jetty.version}</version></dependency>
-      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-util</artifactId><version>${legacy.jetty.version}</version></dependency>
-      <dependency><groupId>org.eclipse.jetty</groupId><artifactId>jetty-util-ajax</artifactId><version>${legacy.jetty.version}</version></dependency>
-    </dependencies>
-  </dependencyManagement>
 
   <build>
     <plugins>
