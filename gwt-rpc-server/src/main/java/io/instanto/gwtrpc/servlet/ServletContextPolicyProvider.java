@@ -18,7 +18,9 @@ import java.util.Map;
  *
  * <p>The module base URL in the request must lie inside this servlet's context path; the policy
  * file is read from the same directory relative to the context root. Policies are cached by module
- * base and strong name, including the ones that are missing.
+ * base and strong name, including the ones that are missing. A read that fails (the resource exists
+ * but could not be read, or the container could not reach where it is kept) is not cached, so the
+ * next request tries again.
  */
 public final class ServletContextPolicyProvider implements SerializationPolicyProvider {
 
@@ -40,14 +42,20 @@ public final class ServletContextPolicyProvider implements SerializationPolicyPr
         return cache.get(key);
       }
     }
-    SerializationPolicy policy = load(moduleBaseUrl, strongName);
+    SerializationPolicy policy;
+    try {
+      policy = load(moduleBaseUrl, strongName);
+    } catch (IOException | RuntimeException e) {
+      context.log("ERROR: Could not read the serialization policy for " + strongName, e);
+      return null;
+    }
     synchronized (cache) {
       cache.put(key, policy);
     }
     return policy;
   }
 
-  private SerializationPolicy load(String moduleBaseUrl, String strongName) {
+  private SerializationPolicy load(String moduleBaseUrl, String strongName) throws IOException {
     String modulePath = path(moduleBaseUrl);
     String contextPath = context.getContextPath();
     if (modulePath == null || !modulePath.startsWith(contextPath)) {
@@ -72,9 +80,6 @@ public final class ServletContextPolicyProvider implements SerializationPolicyPr
       try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
         return SerializationPolicyLoader.load(reader);
       }
-    } catch (IOException | RuntimeException e) {
-      context.log("ERROR: Could not read the serialization policy file '" + file + "'", e);
-      return null;
     }
   }
 

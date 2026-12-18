@@ -148,8 +148,27 @@ client accepts gzip, as Cloudflare does in production; clients decode that
 transparently, so the test compares content encoding as transport and bodies
 decoded.
 
-Not yet checked: deploying to Cloudflare itself, and policies too large to embed
-in the worker script (they could come from KV or R2).
+Since then the example has become an application rather than a spike:
+
+- **Registration.** The servlets are `@WebServlet` subclasses of
+  `GwtRpcServlet`, registered by sarto-edge's servlet processor and CDI.
+- **Policies as static assets.** The `/app` policy is no longer built into the
+  Worker. It sits in the GWT war directory, served as the Worker's static
+  assets, and `ServletContext.getResourceAsStream` reads it through the
+  `ASSETS` binding (sarto-edge `WorkerResources`), waiting for the fetch with
+  TeaVM's async support. Policies of any size therefore stay out of the Worker
+  script; KV or R2 work the same way. `ServletContextPolicyProvider` caches a
+  found or missing policy, but not a read that failed, so a binding that was
+  briefly unreachable is asked again on the next request.
+- **A real client.** sarto-edge `GwtRpcClientWorkerIT` drives this fixture's
+  generated client (`EchoService_GwtRpcStub`) against the Worker in Miniflare:
+  the 17 calls of `GwtRpcIntegrationTest`, and 20 concurrent first calls that
+  each wait for the policy. Clients must accept gzip, as browsers do: a request
+  without `Accept-Encoding` accepts any coding, so Miniflare (like Cloudflare)
+  compresses larger answers.
+
+Not yet checked: deploying to Cloudflare itself, and a GWT-compiled client in a
+browser.
 
 ## RequestFactory server
 
