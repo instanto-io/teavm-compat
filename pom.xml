@@ -54,6 +54,8 @@
          the metadata test enforces it. -->
     <gwt.user.compat.version>2.13.1.1-SNAPSHOT</gwt.user.compat.version>
     <gwt.modular.services.compat.version>2.13.1.1-SNAPSHOT</gwt.modular.services.compat.version>
+    <!-- OneJar package markers and the processor that indexes them (gwt-rpc-client). -->
+    <sarto-onejar.version>0.1.0-SNAPSHOT</sarto-onejar.version>
     <elemental2.compat.version>1.4.0.1-SNAPSHOT</elemental2.compat.version>
     <jsinterop.base.compat.version>1.2.0.1-SNAPSHOT</jsinterop.base.compat.version>
     <teavm.optimization>SIMPLE</teavm.optimization>
@@ -74,7 +76,7 @@
     <module>gwt-autobean-compat</module>
     <module>gwt-rpc-core</module>
     <module>gwt-rpc-codegen</module>
-    <module>gwt-rpc-browser</module>
+    <module>gwt-rpc-client</module>
     <module>gwt-rpc-server</module>
     <module>gwt-rpc-fixture</module>
     <module>gwt-requestfactory-compat</module>

@@ -17,7 +17,7 @@ rewriting its imports.
 | `gwt-autobean-compat` | Shared AutoBean `Splittable` and TeaVM-safe JSON tree used by RequestFactory |
 | `gwt-rpc-core` | GWT-RPC v7 policy parsing, request/response codec and serializers |
 | `gwt-rpc-codegen` | Annotation processor for non-reflective GWT-RPC `TypeSerializer`s and stubs |
-| `gwt-rpc-browser` | Browser XHR transport for the GWT-RPC runtime |
+| `gwt-rpc-client` | GWT-RPC transports in one JAR: XHR for the browser (TeaVM), `HttpClient` for the JVM |
 | `gwt-requestfactory-compat` | Source-compatible RequestFactory client API |
 | `gwt-requestfactory-client` | RequestFactory JSON envelope, operation keys and proxy support |
 | `gwt-requestfactory-browser` | Browser transport for RequestFactory |

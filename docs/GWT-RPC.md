@@ -13,7 +13,7 @@ TeaVM, from a new TeaVM application, or from a JVM test.
 | `gwt-rpc-codegen` | Annotation processor: generates non-reflective `TypeSerializer`s and a server `<Service>_GwtRpcDispatcher` from `@RemoteServiceRelativePath` interfaces |
 | `gwt-rpc-server` | Reflection-free `jakarta.servlet` `GwtRpcServlet` over the generated dispatchers; see [GWT-SERVER.md](GWT-SERVER.md) |
 | `gwt-rpc-fixture` | Stock `RemoteServiceServlet` and generated `GwtRpcServlet` side by side on Jetty 12, plus wire and parity tests |
-| `gwt-rpc-browser` | Optional async XHR transport and runtime discovery for TeaVM |
+| `gwt-rpc-client` | Transports and discovery in one JAR: async XHR for TeaVM, `HttpClient` (with gzip) for the JVM |
 
 The Sarto/Verrai `Caller` adapter is intentionally not part of this repo. It is
 a framework integration, not a GWT compatibility concern; keep it in the Verrai
@@ -56,7 +56,6 @@ Not covered yet:
   `//EX` responses unless the service declares them or a `ThrowableSerializer`
   is registered.
 - RequestFactory (a separate protocol; see below).
-- Running the browser transport under TeaVM's test runner.
 - A production Verrai producer that resolves the endpoint configuration and
   injects the `_VerraiStub`.
 
@@ -189,6 +188,35 @@ GwtRpcAsyncClient client = new GwtRpcAsyncClient(
     new XhrRpcTransport());
 ```
 
+### Pick a transport
+
+`gwt-rpc-client` is a OneJar library. One JAR holds both transports, each in a
+package marked for its platform:
+
+| Platform | Transport | Discovery fetcher |
+| --- | --- | --- |
+| Browser, compiled by TeaVM | `io.instanto.gwtrpc.browser.XhrRpcTransport` | `XhrTextFetcher`, or `BrowserGwtRpcDiscovery` from the running page |
+| JVM | `io.instanto.gwtrpc.jre.HttpClientRpcTransport` | `HttpClientTextFetcher` |
+
+The application chooses one in its platform code. Nothing picks one for it,
+because portable code cannot tell which platform it is on. TeaVM builds that
+inherit `instanto-teavm-pom` read the JAR's target-platform index through
+`instanto-teavm-onejar`, so the JVM transport never reaches the TeaVM
+compiler. `elemental2-compat` is a `provided` dependency: TeaVM builds already
+have it, and JVM users do not need it.
+
+The JVM transport asks for gzip and decodes it, as a browser does. Without an
+`Accept-Encoding` header, HTTP lets the server pick any coding, and Cloudflare
+(and Miniflare) then gzip answers above about 130 bytes. A non-2xx answer is an
+`RpcTransportException` whose message starts with the status and URL, followed
+by the start of the body. `HttpClientRpcTransport` is both an
+`AsyncRpcTransport`, whose callback runs on the `HttpClient` executor, and a
+blocking `RpcTransport`.
+
+```java
+GwtRpcAsyncClient client = new GwtRpcAsyncClient(endpoint, new HttpClientRpcTransport());
+```
+
 ### Encode and decode
 
 The generated code is a thin layer over these primitives:
@@ -266,9 +294,11 @@ Final, `transient` and `@GwtTransient` fields are skipped, matching GWT.
 
 ```sh
 mvn test
-# optional browser transport compile
-mvn -Pbrowser compile
 ```
+
+`mvn test` also compiles the XHR transport with TeaVM and runs it in Chrome
+(`XhrRpcTransportTeaVmTest`), and tests the JVM transport against a local
+HTTP server, with and without gzip.
 
 `gwt-rpc-fixture` starts one Jetty 12 server with two contexts: `/stock`
 (ee8, the real GWT 2.13.1 `RemoteServiceServlet`) and `/generated` (ee11,
