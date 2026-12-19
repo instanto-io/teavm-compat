@@ -13,7 +13,7 @@ import io.instanto.gwtrpc.RpcCallback;
  * </ol>
  *
  * <p>No server endpoint is added. The caller supplies the module base and permutation hash, which a
- * browser can obtain from the loaded module; see {@code gwt-rpc-browser}.
+ * browser can obtain from the loaded module; see {@code gwt-rpc-client}.
  */
 public final class GwtRpcDeploymentDiscovery {
 

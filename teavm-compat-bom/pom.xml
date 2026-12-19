@@ -61,7 +61,7 @@
       </dependency>
       <dependency>
         <groupId>io.instanto</groupId>
-        <artifactId>gwt-rpc-browser</artifactId>
+        <artifactId>gwt-rpc-client</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

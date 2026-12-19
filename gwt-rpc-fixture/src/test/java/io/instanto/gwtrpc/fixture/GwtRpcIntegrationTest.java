@@ -13,15 +13,10 @@ import io.instanto.gwtrpc.GwtRpcAsyncClient;
 import io.instanto.gwtrpc.GwtRpcEndpoint;
 import io.instanto.gwtrpc.RpcCallback;
 import io.instanto.gwtrpc.RpcRemoteException;
-import io.instanto.gwtrpc.RpcTransport;
+import io.instanto.gwtrpc.jre.HttpClientRpcTransport;
 import io.instanto.gwtrpc.policy.SerializationPolicy;
 import io.instanto.gwtrpc.policy.SerializationPolicyLoader;
 import io.instanto.gwtrpc.serializer.SerializationRegistry;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -58,7 +53,7 @@ abstract class GwtRpcIntegrationTest {
     GwtRpcEndpoint endpoint =
         new GwtRpcEndpoint(base, FixtureServers.FIXTURE_STRONG_NAME, PERMUTATION, policy, registry);
     GwtRpcAsyncClient client =
-        new GwtRpcAsyncClient(endpoint, AsyncRpcTransport.from(httpTransport()));
+        new GwtRpcAsyncClient(endpoint, AsyncRpcTransport.from(new HttpClientRpcTransport()));
     stub = new EchoService_GwtRpcStub(client);
     asyncAdapter = new EchoService_AsyncAdapter(client);
   }
@@ -247,12 +242,9 @@ abstract class GwtRpcIntegrationTest {
   void hidesUndeclaredException() {
     Outcome<String> outcome = await(callback -> stub.boom("secret", callback));
     assertInstanceOf(io.instanto.gwtrpc.RpcTransportException.class, outcome.failure);
-    assertTrue(
-        outcome
-            .failure
-            .getCause()
-            .getMessage()
-            .startsWith("HTTP 500: The call failed on the server"));
+    String message = outcome.failure.getCause().getMessage();
+    assertTrue(message.startsWith("HTTP 500 from "), message);
+    assertTrue(message.contains(": The call failed on the server"), message);
     assertFalse(outcome.failure.getCause().getMessage().contains("secret"));
   }
 
@@ -284,23 +276,5 @@ abstract class GwtRpcIntegrationTest {
   private static final class Outcome<T> {
     T value;
     Throwable failure;
-  }
-
-  private static RpcTransport httpTransport() {
-    HttpClient http = HttpClient.newHttpClient();
-    return request -> {
-      HttpRequest.Builder builder =
-          HttpRequest.newBuilder(URI.create(request.url()))
-              .POST(HttpRequest.BodyPublishers.ofString(request.body(), StandardCharsets.UTF_8));
-      for (Map.Entry<String, String> header : request.headers().entrySet()) {
-        builder.header(header.getKey(), header.getValue());
-      }
-      HttpResponse<String> response =
-          http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-      if (response.statusCode() != 200) {
-        throw new IllegalStateException("HTTP " + response.statusCode() + ": " + response.body());
-      }
-      return response.body();
-    };
   }
 }
