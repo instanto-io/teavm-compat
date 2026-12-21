@@ -62,7 +62,8 @@ jobs:
           npm ci --prefix scripts/browser-coverage --ignore-scripts
           npm test --prefix scripts/browser-coverage
           scripts/browser-coverage/node_modules/.bin/playwright install chromium
-          npm run collect --prefix scripts/browser-coverage -- --exclude-module gwt-user-compat
+          npm run collect --prefix scripts/browser-coverage -- --exclude-module gwt-user-compat \
+            --test-module gwt-user-compat-tests --test-module gwt-rpc-client
       - name: Measure GWT runtime branches with TeaCoCo and merge JVM probes
         run: |
           mvn -U -B -ntp -Pbrowser-coverage -pl gwt-user-compat-tests verify
