@@ -40,6 +40,9 @@
     <spotbugs.skip>false</spotbugs.skip>
     <!-- Browser execution is measured separately from JVM JaCoCo reports. -->
     <sonar.coverageReportPaths>${maven.multiModuleProjectDirectory}/target/browser-coverage.xml</sonar.coverageReportPaths>
+    <!-- Each module's JVM coverage, plus gwt-rpc-coverage's merged report, which counts
+         gwt-rpc-fixture's tests against gwt-rpc-core, gwt-rpc-server and gwt-rpc-client. -->
+    <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml,${maven.multiModuleProjectDirectory}/gwt-rpc-coverage/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-09-07T16:00:00Z</project.build.outputTimestamp>
@@ -79,6 +82,7 @@
     <module>gwt-rpc-client</module>
     <module>gwt-rpc-server</module>
     <module>gwt-rpc-fixture</module>
+    <module>gwt-rpc-coverage</module>
     <module>gwt-requestfactory-compat</module>
     <module>gwt-requestfactory-client</module>
     <module>gwt-requestfactory-browser</module>
