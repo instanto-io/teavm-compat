@@ -6,6 +6,23 @@ and browser resources. The compatibility libraries keep familiar Java package
 and class names, so code using supported APIs can be compiled by TeaVM without
 rewriting its imports.
 
+## Why this project exists
+
+Java written for the browser names classes that only the GWT or J2CL compiler
+can supply. TeaVM compiles ordinary Java well, but it cannot compile those
+classes, so a library that uses them fails before its own code is reached. This
+project supplies TeaVM implementations under the original names, which lets a
+library be ported by changing its dependencies instead of its source.
+
+It has two groups, and each can be used without knowing about the other:
+
+| Group | Why it exists |
+| --- | --- |
+| [Browser APIs](elemental2-compat/README.md): `jsinterop-base-compat`, `elemental2-compat`, `jsinterop-binding-generator` | Raw access to JavaScript and the DOM. Generated from the upstream declarations, so it is complete and follows their releases |
+| [GWT APIs](gwt-user-compat/README.md): `gwt-user-compat`, `gwt-modular-services-compat`, `gwt-uibinder-processor`, `gwt-resources-compat-maven-plugin` | GWT's widgets, events, templates and resources. Written by hand and grown by need, because GWT's own versions rely on its compiler |
+
+The GWT group builds on the browser group, never the reverse.
+
 ## Choose the library
 
 | Artifact | Provides |
@@ -14,16 +31,6 @@ rewriting its imports.
 | `elemental2-compat` | Generated TeaVM bindings for Elemental2 core, DOM, promises, SVG, storage, IndexedDB, WebGL and media APIs |
 | `gwt-user-compat` | A TeaVM implementation of the supported legacy `com.google.gwt.*` and `com.google.web.bindery.*` client APIs |
 | `gwt-modular-services-compat` | TeaVM implementations of the supported `org.gwtproject.safehtml`, `i18n`, and `editor` APIs |
-| `gwt-autobean-compat` | Shared AutoBean `Splittable` and TeaVM-safe JSON tree used by RequestFactory |
-| `gwt-rpc-core` | GWT-RPC v7 policy parsing, request/response codec and serializers |
-| `gwt-rpc-codegen` | Annotation processor for non-reflective GWT-RPC `TypeSerializer`s and stubs |
-| `gwt-rpc-client` | GWT-RPC transports in one JAR: XHR for the browser (TeaVM), `HttpClient` for the JVM |
-| `gwt-requestfactory-compat` | Source-compatible RequestFactory client API |
-| `gwt-requestfactory-client` | RequestFactory JSON envelope, operation keys and proxy support |
-| `gwt-requestfactory-browser` | Browser transport for RequestFactory |
-| `gwt-requestfactory-codegen` | Proxy/context/factory and operation-key generation |
-| `gwt-requestfactory-editor` | GWT Editor bridge and `RequestFactoryEditorDriver` support |
-| `gwt-requestfactory-editor-codegen` | Generated `RequestFactoryEditorDriver` implementations |
 | `gwt-uibinder-processor` | A javac annotation processor for supported UiBinder templates, ClientBundle resources, SafeHtmlTemplates and default string constants |
 | `gwt-resources-compat-maven-plugin` | Packages widget CSS, scripts, fonts and images, generates code to load them, and copies them into an application's website folder |
 | `jsinterop-binding-generator` | A build tool that adapts supported JsInterop declarations and JSNI bodies to TeaVM JSO |
@@ -39,22 +46,12 @@ including DOM, SVG, storage, IndexedDB, WebGL and media APIs. The
 [resource plugin guide](gwt-resources-compat-maven-plugin/README.md) show the
 two build tools in use.
 
-## GWT protocol runtimes
+## GWT-RPC and RequestFactory
 
-GWT-RPC and RequestFactory are separate protocol stacks, not GWT modules:
-
-- they are plain TeaVM-side JARs; there is no `.gwt.xml` and no GWT permutation;
-- the server remains the stock GWT `RemoteServiceServlet` or
-  `RequestFactoryServlet` from `gwt-servlet`;
-- generated stubs, serializers and proxy implementations are produced by the
-  annotation processors;
-- framework adapters (for example a Sarto/Verrai `Caller` bridge) live outside
-  this repository.
-
-See [GWT-RPC](docs/GWT-RPC.md) and
-[RequestFactory](docs/REQUESTFACTORY.md) for the wire details and module
-guides. [Reflection-free servers](docs/GWT-SERVER.md) is the plan for generated
-server halves that also run on Cloudflare Workers.
+These protocols live in
+[gwt-remoting](https://github.com/instanto-io/gwt-remoting), with their own BOM.
+They moved there in December 2026 with unchanged coordinates. If you took their
+versions from `teavm-compat-bom`, import `gwt-remoting-bom` as well.
 
 ## Versions
 

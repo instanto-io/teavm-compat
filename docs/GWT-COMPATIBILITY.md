@@ -14,9 +14,8 @@ JARs in the TeaVM module; recompile ported libraries against these APIs.
 | Scheduling/animation | entry/finally/deferred, repeating entry/finally, fixed delay/period, incremental commands, Timer, AnimationScheduler and Animation | External raw JsInterop callbacks need the entry boundary below for exact queue ordering; browser frame timing is not deterministic |
 
 HTTP/JSON expansion, full deferred binding, and a complete widget/layout
-catalog remain separate work. GWT-RPC and RequestFactory are implemented as
-separate protocol stacks in `gwt-rpc-*` and `gwt-requestfactory-*`; they are
-not part of `gwt-user-compat`. API presence alone does not establish behavioral
+catalog remain separate work. GWT-RPC and RequestFactory are separate
+protocol stacks in [gwt-remoting](https://github.com/instanto-io/gwt-remoting). API presence alone does not establish behavioral
 parity: consult browser contracts for exercised behavior.
 
 ## Ownership and cleanup

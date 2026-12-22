@@ -40,15 +40,11 @@
     <spotbugs.skip>false</spotbugs.skip>
     <!-- Browser execution is measured separately from JVM JaCoCo reports. -->
     <sonar.coverageReportPaths>${maven.multiModuleProjectDirectory}/target/browser-coverage.xml</sonar.coverageReportPaths>
-    <!-- Each module's JVM coverage, plus gwt-rpc-coverage's merged report, which counts
-         gwt-rpc-fixture's tests against gwt-rpc-core, gwt-rpc-server and gwt-rpc-client. -->
-    <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml,${maven.multiModuleProjectDirectory}/gwt-rpc-coverage/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-09-07T16:00:00Z</project.build.outputTimestamp>
     <gwt.version>2.13.1</gwt.version>
     <junit.jupiter.version>5.11.4</junit.jupiter.version>
-    <legacy.jetty.version>9.4.58.v20250814</legacy.jetty.version>
     <elemental2.version>1.4.0</elemental2.version>
     <jsinterop.annotations.version>2.0.2</jsinterop.annotations.version>
     <jsinterop.base.version>1.2.0</jsinterop.base.version>
@@ -57,8 +53,6 @@
          the metadata test enforces it. -->
     <gwt.user.compat.version>2.13.1.1-SNAPSHOT</gwt.user.compat.version>
     <gwt.modular.services.compat.version>2.13.1.1-SNAPSHOT</gwt.modular.services.compat.version>
-    <!-- OneJar package markers and the processor that indexes them (gwt-rpc-client). -->
-    <sarto-onejar.version>0.1.0-SNAPSHOT</sarto-onejar.version>
     <elemental2.compat.version>1.4.0.1-SNAPSHOT</elemental2.compat.version>
     <jsinterop.base.compat.version>1.2.0.1-SNAPSHOT</jsinterop.base.compat.version>
     <teavm.optimization>SIMPLE</teavm.optimization>
@@ -76,27 +70,6 @@
     <module>jsinterop-base-compat</module>
     <module>elemental2-compat</module>
     <module>gwt-modular-services-compat</module>
-    <module>gwt-autobean-compat</module>
-    <module>gwt-rpc-core</module>
-    <module>gwt-rpc-codegen</module>
-    <module>gwt-rpc-client</module>
-    <module>gwt-rpc-server</module>
-    <module>gwt-rpc-fixture</module>
-    <module>gwt-rpc-coverage</module>
-    <module>gwt-requestfactory-compat</module>
-    <module>gwt-requestfactory-client</module>
-    <module>gwt-requestfactory-browser</module>
-    <module>gwt-requestfactory-codegen</module>
-    <module>gwt-requestfactory-editor</module>
-    <module>gwt-requestfactory-editor-codegen</module>
-    <module>gwt-requestfactory-sample-shared</module>
-    <module>gwt-requestfactory-expenses-sample</module>
-    <module>gwt-requestfactory-fixture</module>
-    <module>gwt-requestfactory-editor-fixture</module>
-    <module>gwt-requestfactory-browser-server</module>
-    <module>gwt-requestfactory-teavm-tests</module>
-    <module>gwt-requestfactory-demo</module>
-    <module>gwt-requestfactory-dynatable-demo</module>
     <module>gwt-user-compat</module>
     <module>gwt-api</module>
     <module>gwt-user-compat-tests</module>
