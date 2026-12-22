@@ -5,6 +5,25 @@ An implementation of selected `com.google.gwt.*` APIs against TeaVM's browser AP
 Applications normally receive it through a TeaVM widget library, but may use it
 directly when porting their own GWT code.
 
+## Why this group exists
+
+This is the main module of teavm-compat's GWT group. GWT's client library cannot
+simply be recompiled: it calls into the GWT compiler through `GWT.create`, JSNI
+and generated classes. This group reimplements the parts applications use, and
+does at Java compile time what GWT's generators did.
+
+| Module | Why it is separate |
+| --- | --- |
+| `gwt-user-compat` | The runtime API: widgets, DOM, events and scheduling |
+| [`gwt-uibinder-processor`](../gwt-uibinder-processor/README.md) | Replaces GWT's generators for UiBinder and bundles. A compile-time tool |
+| [`gwt-resources-compat-maven-plugin`](../gwt-resources-compat-maven-plugin/README.md) | Packages widget scripts, styles and images. A Maven build step |
+| `gwt-modular-services-compat` | The same services under their newer `org.gwtproject` names, for libraries that no longer use `gwt-user` |
+| [`gwt-api`](../gwt-api/README.md), `gwt-user-compat-tests` | Contracts that run against GWT and against this implementation |
+
+Browser access comes from the [browser group](../elemental2-compat/README.md).
+GWT-RPC and RequestFactory are protocols, not client APIs, and live in
+[gwt-remoting](https://github.com/instanto-io/gwt-remoting).
+
 ## What it is for
 
 GWT widget code is written against `RootPanel`, `Widget`, `Element`, `HandlerManager`

@@ -39,7 +39,7 @@ npm ci --prefix scripts/browser-coverage --ignore-scripts
 npm test --prefix scripts/browser-coverage
 scripts/browser-coverage/node_modules/.bin/playwright install chromium
 npm run collect --prefix scripts/browser-coverage -- --exclude-module gwt-user-compat \
-  --test-module gwt-user-compat-tests --test-module gwt-rpc-client
+  --test-module gwt-user-compat-tests
 mvn -B -ntp -Pbrowser-coverage -pl gwt-user-compat-tests verify
 mvn -B -ntp -pl gwt-user-compat org.jacoco:jacoco-maven-plugin:0.8.15:report \
   -Djacoco.dataFile="$PWD/gwt-user-compat-tests/target/jvm-baseline.exec"
@@ -73,9 +73,7 @@ inspect available evidence while preserving the original test failure. Do not ru
 The collector replays the TeaVM JUnit pages of each `--test-module` (by default only
 `gwt-user-compat-tests`) and maps their execution back to the Java sources in every
 module's `src/main/java` and `src/teavm/java`. A test module must pass without servers of
-its own, because the collector serves only the compiled pages. `gwt-rpc-client` is listed so
-that its browser-only classes, which JaCoCo cannot see, are measured by its own TeaVM tests;
-its JVM classes keep their JaCoCo report.
+its own, because the collector serves only the compiled pages.
 
 Run the existing Sonar command with `-Pbrowser-coverage`. The runtime module's
 profile sets `sonar.coverage.jacoco.xmlReportPaths` to the combined report, replacing
