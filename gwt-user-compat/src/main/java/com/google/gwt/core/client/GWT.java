@@ -53,11 +53,15 @@ public final class GWT {
 
   private GWT() {}
 
-  /** Registers the implementation {@code create()} should return for {@code type}. */
+  /** Registers the one object that {@code create()} should return each time for {@code type}. */
   public static <T> void register(final Class<T> type, final T implementation) {
     REGISTRY.put(type.getName(), implementation);
   }
 
+  /**
+   * Returns a new object on each call, as GWT does, so what one caller changes on it stays with
+   * that caller. A type given to {@link #register} is the exception: every caller gets that object.
+   */
   @SuppressWarnings("unchecked")
   public static <T> T create(final Class<?> classLiteral) {
     final Object registered = REGISTRY.get(classLiteral.getName());
@@ -66,7 +70,6 @@ public final class GWT {
     }
     final Object provided = fromServiceLoader(classLiteral);
     if (provided != null) {
-      REGISTRY.put(classLiteral.getName(), provided);
       return (T) provided;
     }
     throw new IllegalStateException(
