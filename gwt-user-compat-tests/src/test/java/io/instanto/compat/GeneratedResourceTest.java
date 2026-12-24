@@ -31,6 +31,23 @@ public class GeneratedResourceTest {
   }
 
   @Test
+  public void eachCreateReturnsANewObject() {
+    GeneratedResources.Bundle first = GWT.create(GeneratedResources.Bundle.class);
+    GeneratedResources.Bundle second = GWT.create(GeneratedResources.Bundle.class);
+    assertNotSame(first, second);
+    // Bundles still share their resources, so styles are added to the page once.
+    assertSame(first.css(), second.css());
+  }
+
+  @Test
+  public void aRegisteredObjectIsReturnedEachTime() {
+    Runnable registered = () -> {};
+    GWT.register(Runnable.class, registered);
+    assertSame(registered, GWT.<Runnable>create(Runnable.class));
+    assertSame(registered, GWT.<Runnable>create(Runnable.class));
+  }
+
+  @Test
   public void safeHtmlTemplatesEscapeTextAttributesAndUnsafeUris() {
     GeneratedResources.Templates templates = GWT.create(GeneratedResources.Templates.class);
     String value =

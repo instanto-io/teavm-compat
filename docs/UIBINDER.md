@@ -85,7 +85,8 @@ the application classpath.
 In the browser, `gwt-user-compat` resolves `GWT.create` in this order:
 
 1. Return an implementation already registered for the class name.
-2. Otherwise obtain the first linked `ServiceLoader` provider and cache it.
+2. Otherwise create a new object from the first linked `ServiceLoader` provider. As in
+   GWT, each call returns a new one.
 3. If no implementation is available, throw `IllegalStateException` naming the
    requested type and expected service descriptor.
 
