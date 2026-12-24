@@ -43,6 +43,19 @@ jobs:
           </settings>
           XML
           echo "MAVEN_ARGS=--settings $settings" >> "$GITHUB_ENV"
+      # Chrome 156 on Linux takes focus away from a headless page a few seconds after
+      # it starts, unless its background network features are off. TeaVM starts Chrome by
+      # this name and has no setting for more options, so this script adds the option.
+      - name: Keep focus on Chrome's test page
+        run: |
+          set -euo pipefail
+          chrome=$(command -v google-chrome-stable)
+          mkdir -p "$RUNNER_TEMP/browser"
+          printf '#!/bin/sh\nexec "%s" --disable-background-networking "$@"\n' "$chrome" \
+            > "$RUNNER_TEMP/browser/google-chrome-stable"
+          chmod +x "$RUNNER_TEMP/browser/google-chrome-stable"
+          echo "$RUNNER_TEMP/browser" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/browser/google-chrome-stable" --version
       - run: mvn -U -B -ntp -DskipTests install
       - run: mvn -U -B -ntp clean install
       - run: mvn -U -B -ntp -pl gwt-user-compat-tests -am -Dteavm.junit.js.runner=browser-firefox test

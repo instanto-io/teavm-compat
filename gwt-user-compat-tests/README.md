@@ -33,6 +33,11 @@ mvn -pl gwt-user-compat-tests -am test
 They need Chrome. `teavm-junit` compiles the tests to JavaScript and runs them there,
 so this exercises the compiled artefact rather than the JVM.
 
+If `focusPanelDispatchesRegisteredEventsAndRemovesHandlers` times out on Linux, check
+your Chrome version. Chrome 156 takes focus away from a headless page a few seconds after
+it starts. Put a script named `google-chrome-stable` first on your `PATH` that starts
+Chrome with `--disable-background-networking`, as `.github/workflows/verify.yml` does.
+
 To run the same contracts in Firefox:
 
 ```sh
