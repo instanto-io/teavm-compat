@@ -4,6 +4,29 @@ This layer implements a tested subset of GWT APIs over TeaVM. It does not run th
 GWT compiler or its arbitrary deferred-binding generators. Replace upstream runtime
 JARs in the TeaVM module; recompile ported libraries against these APIs.
 
+## Tested compatibility matrix
+
+The checks below used JDK 21, TeaVM 0.17.0 and Chrome with the GWT 2.13.1
+compatibility APIs. Each row describes the exercised path. Test your own
+components and generated code before moving a service.
+
+| Area | Exercised behavior | Evidence and runtime boundary |
+| --- | --- | --- |
+| Widgets and DOM events | Panel ownership, native preview, capture release on detach, popup cleanup | `SchedulingAndPanelTest` and `LifecycleRegressionTest` in Chrome |
+| Legacy and bindery EventBus | A checkbox publishes a value change to a global legacy handler and a source-specific bindery label update. Removing either subscription stops its updates. Both concrete buses also deliver a bindery-only reset event. | [EventBusCompatibilityTest](../gwt-user-compat-tests/src/test/java/io/instanto/compat/EventBusCompatibilityTest.java) in Chrome. Use the concrete implementations described below. |
+| Scheduling | Entry and finally ordering, incremental work, timer and animation cancellation | `SchedulingAndPanelTest` and `PanelTimerAndModuleContractsTest` in Chrome |
+| UiBinder and resources | Factories, typed styles, generated bundles, resource caching and HTML escaping | `UiBinderProcessorTest`, `CssSupportTest` and `AssetStagerTest` on the build JVM, then `GeneratedResourceTest` in Chrome |
+| JsInterop | Binding generation, boxed values, native handles and collections | `GenerateBindingsTest` on the build JVM, then `BoxedNativeValuesTest`, `NativeHandleCompatibilityTest` and `NativeCollectionResultsTest` in Chrome |
+| GWT-RPC | Browser transport and generated servlet tested separately. The generated JVM client also calls the TeaVM Worker in local workerd. | [gwt-remoting](https://github.com/instanto-io/gwt-remoting/blob/main/docs/GWT-SERVER.md) runs `XhrRpcTransportTeaVmTest` and `ServerParityTest`. Sarto Edge runs `GwtRpcClientWorkerIT`. The Worker needs matching dispatchers and policies. |
+| RequestFactory | Browser proxy graphs, edits, generated editors, transport and failures against the stock servlet | [RequestFactoryBrowserSuite](https://github.com/instanto-io/gwt-remoting/blob/main/docs/REQUESTFACTORY.md#tested-client-and-server) compiles the client with TeaVM. Keep the JVM running GWT's `RequestFactoryServlet` and services. A portable server remains planned. |
+
+For mixed event APIs, pass a `com.google.gwt.event.shared.SimpleEventBus`
+as either the legacy or `com.google.web.bindery.event.shared.EventBus` type.
+The legacy wrapper delegates both families to one bindery bus. A custom subclass
+of the abstract legacy `EventBus` that implements only the legacy methods
+inherits throwing bindery overloads. For bindery-only consumers,
+`com.google.web.bindery.event.shared.SimpleEventBus` works directly.
+
 ## Porting coverage
 
 | Area | Implemented here | Important limits |
